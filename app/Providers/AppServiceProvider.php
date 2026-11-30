@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Policies\ActivityPolicy;
 use App\Policies\RolePolicy;
+use App\Services\Mail\BrevoHttpsTransport;
 use App\Services\Push\PushNotifier;
 use App\Services\SettingsService;
 use AsyncAws\S3\S3Client;
@@ -16,6 +17,7 @@ use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
@@ -56,6 +58,8 @@ class AppServiceProvider extends ServiceProvider
                 app(PushNotifier::class)->send($event->notifiable, (string) $data['title'], $data['body'] ?? null);
             }
         });
+
+        Mail::extend('brevo', fn () => BrevoHttpsTransport::make(config('services.brevo.key')));
 
         $this->configureActivityLog();
         $this->registerS3CompatibleDriver();
