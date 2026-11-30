@@ -8,7 +8,30 @@ References: https://laravel.com/docs/13.x/mail#additional-symfony-transports ; h
 - Existing log mailer remains the development default; do not switch existing live environments or activate the failover mailer.
 - Symfony Mailer v8.1.10 and HTTP Client v8.1.11 are already in the base lock. Brevo bridge is not yet present. **Branch deliberately not a release candidate:** Composer dependency resolution and tests are pending. No lock is fabricated.
 
-## Remaining code work (Claude, build environment)
+## Completed by Claude (2026-11-30, stacked draft PR on release/pneu-rc-20261125)
+1. **Composer:**
+   - added `symfony/brevo-mailer` **v8.1.10** (requires `symfony/mailer ^7.4|^8.0`; v8.2.0 would need mailer ^8.2) and declared `symfony/http-client ^8.1`;
+   - lock diff: **one package added, nothing else changed**;
+   - `composer validate --strict` OK;
+   - `composer audit`: 29 advisories in 13 packages, **all already in 5dae30e** (none added).
+2. **Wrapper reviewed against the locked bridge:**
+   - `HttpTransportException` is built with code 0, so the category now comes from the response status;
+   - the bounds apply through `ScopingHttpClient` (also to an injected client);
+   - a successful send returns a `SentMessage` without the HTTP debug log, which holds the `api-key` header;
+   - errors carry a category and the HTTP status only.
+3. **Negative tests:**
+   - timeout, connection error;
+   - invalid provider response (non-JSON 201, 201 without `messageId`, 200, 502);
+   - status categories including quota 402/429;
+   - redaction of the key, provider text and debug log, trace included;
+   - header, body and bounds;
+   - lazy mailer.
+4. **Backup alerts:**
+   - real `backup:run` (pg_dump fails) and `backup:monitor` (no backup) failures, with Brevo failing (429 / timeout / 503): exit 1, one e-mail attempt, in-app alert to the owners, no secret in the logs;
+   - the in-app alert sends no e-mail.
+5. **Go-live audit:** `--strict` now refuses when backup alert e-mails cannot leave (`App\Support\MailAlertReadiness`). No silent fallback to log or SMTP.
+
+## Original remaining code work (Claude, build environment), kept for reference
 1. On this isolated branch only, use Composer with the locked PHP platform to add symfony/brevo-mailer (8.1-compatible) and declare symfony/http-client as a direct dependency if appropriate. Minimize transitive changes; verify lock and package provenance, run composer validate --strict and audit. Do not upgrade the framework or unrelated packages.
 2. Run Pint and targeted tests/Unit/BrevoHttpsTransportTest.php, including timeout/network exception, bad key, quota, 5xx, malformed or missing provider messageId, request API header/body and no secret/error response leak. Confirm exact locked bridge behavior, including response ID and redacted diagnostics (Symfony debug data is sensitive; never log it). Verify wrapper interface/signatures against locked packages. No live calls or real customer addresses.
 3. Inspect existing backup alert code; exercise actual backup failure paths with mocked HTTPS; prove in-app alert persists even if mail fails; distinguish provider accepted from delivered. Review whether strict go-live audit accepts log/SMTP or placeholder addresses; tighten commercial gate if required. Do not silently fall back to log/SMTP.
