@@ -59,7 +59,11 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
-        Mail::extend('brevo', fn () => BrevoHttpsTransport::make(config('services.brevo.key')));
+        // Tests bind a mock HTTP client under this name; production binds nothing (real HTTPS client).
+        Mail::extend('brevo', fn () => BrevoHttpsTransport::make(
+            config('services.brevo.key'),
+            $this->app->bound('mail.brevo.http_client') ? $this->app->make('mail.brevo.http_client') : null,
+        ));
 
         $this->configureActivityLog();
         $this->registerS3CompatibleDriver();
