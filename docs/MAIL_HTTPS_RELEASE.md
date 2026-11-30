@@ -30,6 +30,12 @@ References: https://laravel.com/docs/13.x/mail#additional-symfony-transports ; h
    - real `backup:run` (pg_dump fails) and `backup:monitor` (no backup) failures, with Brevo failing (429 / timeout / 503): exit 1, one e-mail attempt, in-app alert to the owners, no secret in the logs;
    - the in-app alert sends no e-mail.
 5. **Go-live audit:** `--strict` now refuses when backup alert e-mails cannot leave (`App\Support\MailAlertReadiness`). No silent fallback to log or SMTP.
+6. **Review fixes (independent review of `f5713f3`):**
+   - an explicit `BACKUP_NOTIFY_EMAIL` equal to `MAIL_FROM_ADDRESS` is accepted; an omitted or blank one is refused, recorded as `mouhim.backup.notify_email` so it survives `config:cache`;
+   - the mailer must be defined in `config/mail.php`: `brevo` on Railway, `brevo` or a non-local SMTP host elsewhere;
+   - diagnostics name the variable, never its value;
+   - an empty provider message id is a failure;
+   - a PASS is configuration only, not delivery.
 
 ## Original remaining code work (Claude, build environment), kept for reference
 1. On this isolated branch only, use Composer with the locked PHP platform to add symfony/brevo-mailer (8.1-compatible) and declare symfony/http-client as a direct dependency if appropriate. Minimize transitive changes; verify lock and package provenance, run composer validate --strict and audit. Do not upgrade the framework or unrelated packages.
