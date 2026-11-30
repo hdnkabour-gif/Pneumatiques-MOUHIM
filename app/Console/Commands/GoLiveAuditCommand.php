@@ -80,7 +80,7 @@ class GoLiveAuditCommand extends Command
         $documentsProblem = app(DocumentStorageGuard::class)->problem();
         $this->line('Private documents storage: '.($documentsProblem === null ? 'PASS' : 'FAIL — '.$documentsProblem));
         $mailProblem = app(MailAlertReadiness::class)->problem();
-        $this->line('Backup alert e-mail: '.($mailProblem === null ? 'PASS' : 'FAIL — '.$mailProblem));
+        $this->line('Backup alert e-mail: '.($mailProblem === null ? 'PASS (configuration only; delivery needs a received test e-mail)' : 'FAIL — '.$mailProblem));
         $this->warn('This command is a diagnostic only. It does not certify that existing business records are demonstrations.');
         $this->warn('Do not enter real sales before the owner confirms the next invoice number and the cleanup has passed on a restored copy.');
 
@@ -111,7 +111,7 @@ class GoLiveAuditCommand extends Command
             $this->line('Missing protected tables: '.implode(', ', $missing));
             $this->line('Invoice numbering approved: '.($numbering === null ? 'yes' : 'no'));
             $this->line('Private documents durable: '.($documentsProblem === null ? 'yes' : 'no'));
-            $this->line('Backup alert e-mail can leave: '.($mailProblem === null ? 'yes' : 'no'));
+            $this->line('Backup alert e-mail configured: '.($mailProblem === null ? 'yes' : 'no'));
             $this->line('Sites: '.($counts['sites'] ?? 'missing').'; active owners: '.$ownerCount.'; queued jobs: '.$pendingJobs);
 
             return self::FAILURE;

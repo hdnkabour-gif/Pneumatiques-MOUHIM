@@ -74,6 +74,7 @@ function readyAlertMail(array $overrides = []): void
         'mail.default' => 'brevo',
         'services.brevo.key' => 'synthetic-test-key',
         'mail.from.address' => 'alertes@pneu-mouhim.ma',
+        'mouhim.backup.notify_email' => 'proprietaire@pneu-mouhim.ma',   // BACKUP_NOTIFY_EMAIL, set explicitly
         'backup.notifications.mail.to' => 'proprietaire@pneu-mouhim.ma',
         ...$overrides,
     ]);
