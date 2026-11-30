@@ -134,6 +134,9 @@ it('fails closed on an invalid provider response, as delivery status unknown', f
 })->with([
     '201 that is not JSON' => [fn () => new MockResponse('<html>SENSITIVE_PROVIDER_RESPONSE</html>', ['http_code' => 201]), 'invalid provider response, delivery status unknown (HTTP 201)'],
     '201 without messageId' => [fn () => new MockResponse('{"accepted":true}', ['http_code' => 201]), 'unexpected provider response, delivery status unknown'],
+    '201 with a null messageId' => [fn () => new MockResponse('{"messageId":null}', ['http_code' => 201]), 'unexpected provider response, delivery status unknown'],
+    '201 with an empty messageId' => [fn () => new MockResponse('{"messageId":""}', ['http_code' => 201]), 'invalid provider response, delivery status unknown (empty message id)'],
+    '201 with a blank messageId' => [fn () => new MockResponse('{"messageId":"   "}', ['http_code' => 201]), 'invalid provider response, delivery status unknown (empty message id)'],
     '200 instead of 201' => [fn () => new MockResponse('{"messageId":"<x@brevo.test>"}', ['http_code' => 200]), 'invalid provider response, delivery status unknown (HTTP 200)'],
     '502 HTML page' => [fn () => new MockResponse('<html>Bad gateway</html>', ['http_code' => 502]), 'provider unavailable (HTTP 502)'],
 ]);

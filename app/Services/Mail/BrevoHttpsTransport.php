@@ -60,6 +60,11 @@ final class BrevoHttpsTransport implements TransportInterface
             return null;
         }
 
+        // The bridge accepts any string as the provider id, including "" (a null id fails above).
+        if (trim($sent->getMessageId()) === '') {
+            throw new TransportException('Brevo HTTPS mail failed: invalid provider response, delivery status unknown (empty message id).');
+        }
+
         // Keep the provider's message id, drop the HTTP debug log appended by the bridge.
         $clean = new SentMessage($sent->getOriginalMessage(), $sent->getEnvelope());
         $clean->setMessageId($sent->getMessageId());
