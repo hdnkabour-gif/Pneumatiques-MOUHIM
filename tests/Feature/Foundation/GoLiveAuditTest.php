@@ -4,18 +4,6 @@ use App\Models\Customer;
 use App\Models\Sale;
 use App\Support\MailAlertReadiness;
 
-/** Backup alerts able to leave over Brevo HTTPS (synthetic key; nothing is ever sent here). */
-function readyAlertMail(array $overrides = []): void
-{
-    config([
-        'mail.default' => 'brevo',
-        'services.brevo.key' => 'synthetic-test-key',
-        'mail.from.address' => 'alertes@pneu-mouhim.ma',
-        'backup.notifications.mail.to' => 'proprietaire@pneu-mouhim.ma',
-        ...$overrides,
-    ]);
-}
-
 it('runs a read-only go-live audit without deleting operational or reference records', function () {
     $owner = owner();
     $customer = Customer::factory()->create();

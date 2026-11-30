@@ -80,6 +80,7 @@ it('refuses a new receipt while documents are not durable, but still records an 
 
 it('fails the strict go-live audit while private documents are not durable', function () {
     owner();   // otherwise ready: three sites, an owner, references, no business rows
+    readyAlertMail();   // and backup alert e-mails able to leave (strict audit since #36)
     onRailway('/nonexistent-volume');
     expect(Artisan::call('app:go-live-audit', ['--strict' => true]))->toBe(1)
         ->and(Artisan::output())->toContain('Private documents storage: FAIL')->toContain('GO_LIVE_NOT_READY');
