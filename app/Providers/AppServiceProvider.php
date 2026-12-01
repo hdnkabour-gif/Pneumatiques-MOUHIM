@@ -8,6 +8,7 @@ use App\Models\Site;
 use App\Models\User;
 use App\Policies\ActivityPolicy;
 use App\Policies\RolePolicy;
+use App\Services\Backups\CompatibleS3Adapter;
 use App\Services\Mail\BrevoHttpsTransport;
 use App\Services\Push\PushNotifier;
 use App\Services\SettingsService;
@@ -21,7 +22,6 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
-use League\Flysystem\AsyncAwsS3\AsyncAwsS3Adapter;
 use League\Flysystem\Filesystem;
 use RuntimeException;
 use Spatie\Activitylog\Support\PendingActivityLog;
@@ -125,7 +125,7 @@ class AppServiceProvider extends ServiceProvider
                 'pathStyleEndpoint' => ($config['use_path_style_endpoint'] ?? true) ? 'true' : 'false',
             ]));
 
-            $adapter = new AsyncAwsS3Adapter($client, $config['bucket'], $config['root'] ?? '');
+            $adapter = new CompatibleS3Adapter($client, $config['bucket'], $config['root'] ?? '');
 
             return new FilesystemAdapter(new Filesystem($adapter, $config), $adapter, $config);
         });
