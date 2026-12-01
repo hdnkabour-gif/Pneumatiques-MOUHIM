@@ -41,6 +41,8 @@ return [
         'documents.legal_mentions' => null,
         'documents.number_pattern' => '{PREFIX}-{YEAR}-{NUMBER}',
         'documents.number_padding' => 6,
+        // #20: exact first invoice number approved by the owner (null = not approved yet).
+        'documents.invoice_numbering_approved' => null,
         // D-49: prefix of each numbered document, editable by the owner.
         'documents.prefix.invoice' => 'FA',
         'documents.prefix.quote' => 'DV',
@@ -76,5 +78,9 @@ return [
     'backup' => [
         'disk' => env('BACKUP_DISK', 'backups'),
         'keep_days' => (int) env('BACKUP_KEEP_DAYS', 30),
+        // The raw BACKUP_NOTIFY_EMAIL (null when not set). backup.notifications.mail.to falls back to
+        // the sender address; this lets the go-live audit tell an omitted recipient from one set
+        // explicitly to the same address as the sender. Read here, so it survives config:cache.
+        'notify_email' => env('BACKUP_NOTIFY_EMAIL'),
     ],
 ];

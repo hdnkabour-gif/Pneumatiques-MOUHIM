@@ -1,5 +1,45 @@
 # Changelog
 
+## [Courriel transactionnel HTTPS (Brevo) pour Railway Hobby — #35] – 2026-11-30
+
+### Ajouté
+- `symfony/brevo-mailer` **v8.1.10** (pont officiel Symfony, compatible avec `symfony/mailer` v8.1.10 verrouillé) : un seul paquet ajouté au lock, aucun autre paquet modifié. `symfony/http-client` déclaré en dépendance directe (déjà verrouillé en v8.1.11).
+- Mailer `brevo` (HTTPS, pas SMTP : Railway Hobby bloque le SMTP sortant), borné à 10 s d'inactivité, 20 s au total et 0 redirection.
+- `app:go-live-audit` affiche `Backup alert e-mail: PASS|FAIL`. En mode `--strict`, il refuse si les alertes de sauvegarde ne peuvent pas partir :
+  - mailer non défini dans `config/mail.php` ;
+  - sur Railway, tout mailer autre que `brevo` ; ailleurs, seulement `brevo` ou un SMTP non local ;
+  - clé Brevo absente ;
+  - expéditeur ou destinataire fictif ;
+  - `BACKUP_NOTIFY_EMAIL` absent ou vide.
+
+  Une adresse identique à l'expéditeur est acceptée si elle est définie explicitement. Le contrôle porte sur la configuration seulement : la remise n'est prouvée que par un e-mail de test reçu. Les messages nomment la variable, jamais sa valeur.
+
+### Corrigé (préparation #35, avant toute mise en service)
+- **Catégories d'erreur :** l'erreur Brevo indique maintenant sa vraie catégorie (authentification, quota 402/429, fournisseur indisponible, réponse invalide, délai dépassé) et le code HTTP. Le code d'erreur du pont vaut toujours 0, d'où la correction.
+- **Fuite de la clé `api-key` :** le message renvoyé après un envoi réussi ne contient plus le journal de débogage HTTP, qui contient cette clé.
+
+### Vérifié
+- **Échec de l'envoi :** quand l'e-mail d'échec de sauvegarde ne peut pas partir (quota, délai dépassé, 503), la tâche `backup:run` / `backup:monitor` reste en échec, et l'alerte dans l'application parvient aux propriétaires.
+- **Confidentialité :** aucune clé ni réponse du fournisseur n'apparaît dans les journaux.
+- **Accepté ≠ remis :** un succès signifie « accepté par Brevo » (HTTP 201 + identifiant non vide), pas « remis ». Un identifiant vide ou nul est un échec : statut de remise inconnu.
+
+## [Plan de stockage durable et inventaire des justificatifs — #29] – 2026-11-25
+
+### Ajouté
+- `docs/plan-stockage-durable-documents.md` : topologie cible (volume `/app/storage/app`), deux chemins (nouvel environnement propre recommandé, ou transfert avec retour arrière), restauration hors site isolée et liste go/no-go. **Plan non exécuté.**
+- `php artisan app:receipts-inventory [--json]` : inventaire **en lecture seule** des justificatifs (emplacement, taille, SHA-256, copies identiques), à comparer avant/après un changement de volume ou une restauration. Code de sortie non nul si un justificatif manque ou si deux copies diffèrent.
+## [Approbation de la numérotation des factures — #20] – 2026-11-24
+
+### Ajouté
+- La **première facture** d'une installation n'est émise qu'avec le numéro exact approuvé par le propriétaire
+  (format, préfixe, nombre de chiffres, année et prochain numéro = dernière facture papier + 1, D-58).
+  Sans approbation, ou si le format ou le prochain numéro change après l'approbation, la facture est refusée
+  avec un message clair (FR/AR) et aucun numéro n'est consommé. Bouton « Approuver la numérotation des
+  factures » dans Paramètres › Numérotation des documents (droit « paramètres »), tracé dans le journal
+  (`invoice_numbering_approved`, auteur et numéro).
+- Une installation qui a déjà émis des factures n'est pas bloquée (série établie).
+- `app:go-live-audit` affiche `Invoice numbering approval: PASS|FAIL` ; le mode `--strict` échoue sans approbation.
+
 ## [Clôture de caisse sans opération perdue — #17] – 2026-11-20
 
 ### Corrigé
