@@ -69,9 +69,13 @@ class CustomerResource extends Resource
         return ['name'];
     }
 
-    public static function modifyGlobalSearchQuery(Builder $query, string $search): void
+    /**
+     * Replaces Filament's name constraint with the sale-screen rules. Overriding this hook (rather than
+     * clearing the conditions in modifyGlobalSearchQuery(), which left Filament's bindings behind and
+     * made every search fail with SQLSTATE HY093) keeps any scope of getGlobalSearchEloquentQuery().
+     */
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
     {
-        $query->getQuery()->wheres = [];
         CustomerLookup::apply($query, $search);
     }
 
