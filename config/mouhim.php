@@ -78,5 +78,9 @@ return [
     'backup' => [
         'disk' => env('BACKUP_DISK', 'backups'),
         'keep_days' => (int) env('BACKUP_KEEP_DAYS', 30),
+        // The raw BACKUP_NOTIFY_EMAIL (null when not set). backup.notifications.mail.to falls back to
+        // the sender address; this lets the go-live audit tell an omitted recipient from one set
+        // explicitly to the same address as the sender. Read here, so it survives config:cache.
+        'notify_email' => env('BACKUP_NOTIFY_EMAIL'),
     ],
 ];

@@ -66,3 +66,16 @@ function issueInvoice(): string
         'number' => app(SequenceService::class)->nextDocumentNumber(DocumentType::Invoice),
     ]))->number;
 }
+
+/** Go-live: backup alerts able to leave over Brevo HTTPS (synthetic key; nothing is ever sent here). */
+function readyAlertMail(array $overrides = []): void
+{
+    config([
+        'mail.default' => 'brevo',
+        'services.brevo.key' => 'synthetic-test-key',
+        'mail.from.address' => 'alertes@pneu-mouhim.ma',
+        'mouhim.backup.notify_email' => 'proprietaire@pneu-mouhim.ma',   // BACKUP_NOTIFY_EMAIL, set explicitly
+        'backup.notifications.mail.to' => 'proprietaire@pneu-mouhim.ma',
+        ...$overrides,
+    ]);
+}
