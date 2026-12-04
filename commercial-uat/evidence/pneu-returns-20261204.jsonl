@@ -1,0 +1,7 @@
+{"id":"PN-09-cash-return","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:40:50+00:00","evidence":{"refundCents":50000,"stock":9}}
+{"id":"PN-11-overreturn","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:40:50+00:00","evidence":{"remainingReturnable":1,"attempt":2,"rejected":true,"noMutation":true}}
+{"id":"PN-15-cash-close","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:40:50+00:00","evidence":{"openingCents":20000,"receivedCents":100000,"refundCents":50000,"expectedCents":70000,"countedCents":70000}}
+{"id":"PN-16-closed-cash","status":"FAIL","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:40:50+00:00","error":"Undefined array key \"description\""}
+{"id":"PN-16-closed-cash","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:41:35+00:00","evidence":{"expenseRejected":true,"expenseRowsUnchanged":true}}
+{"id":"PN-18-invoice-pdf","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:41:35+00:00","evidence":{"validPdfHeader":true,"bytes":54773,"visualReview":"NOT RUN"}}
+{"id":"PN-10-credit-return-after-partial-payment","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:41:35+00:00","evidence":{"initialDebtCents":100000,"receiptCents":30000,"creditReturnCents":50000,"remainingDebtCents":20000,"newCashPayments":0}}
