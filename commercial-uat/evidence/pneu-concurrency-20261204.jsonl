@@ -1,0 +1,3 @@
+{"id":"PN-06-credit-ceiling-concurrent","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:44:14+00:00","evidence":{"limitCents":100000,"initialDebtCents":60000,"concurrentSalesCents":[30000,30000],"confirmed":1,"approvalRequired":1,"finalDebtCents":90000}}
+{"id":"PN-08-last-unit-concurrent","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:44:17+00:00","evidence":{"initialStock":1,"concurrentSales":2,"confirmed":1,"stockRefused":1,"finalStock":0}}
+{"id":"PN-12-transfer","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:44:19+00:00","evidence":{"sourceBefore":10,"destinationBefore":0,"transferred":3,"sourceAfter":7,"destinationAfter":3}}
