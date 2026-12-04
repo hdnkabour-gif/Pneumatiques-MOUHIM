@@ -1,0 +1,4 @@
+{"id":"PN-13-used-tyre-safety","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:48:06+00:00","evidence":{"failedBulgeInspection":true,"unsellable":true,"DOTDisplay":"NOT RUN"}}
+{"id":"PN-14-oil-volume","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:48:06+00:00","evidence":{"beforeMl":20000,"soldMl":4000,"afterMl":16000,"totalCents":24000}}
+{"id":"PN-19-private-receipt-route","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:48:07+00:00","evidence":{"guest":302,"storekeeper":403,"seller":200,"publicFileExists":false,"noStore":true}}
+{"id":"PN-20-export-reconciliation","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:48:07+00:00","evidence":{"salesNetCents":454000,"receiptsCents":374000,"xlsxTotalsMatchDatabase":true}}
