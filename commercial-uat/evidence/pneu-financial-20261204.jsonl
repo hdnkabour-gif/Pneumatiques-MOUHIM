@@ -1,0 +1,6 @@
+{"id":"PN-01-permissions","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:38:50+00:00","evidence":{"sellerApproval":false,"crossSite":false,"unauthorizedOpeningBalance":"rejected","balanceUnchanged":true,"UI":"NOT RUN"}}
+{"id":"PN-02-opening-stock","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:38:50+00:00","evidence":{"quantity":10}}
+{"id":"PN-03-cash-sale","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:38:50+00:00","evidence":{"totalCents":100000,"creditCents":0,"stock":8}}
+{"id":"PN-04-credit-sale","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:38:51+00:00","evidence":{"debtCents":100000,"newPayments":0}}
+{"id":"PN-05-partial-receipts","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:38:51+00:00","evidence":{"paymentsCents":[30000,70000],"debtAfterFirst":70000,"debtAfterSecond":0}}
+{"id":"PN-07-receipt-replay","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:38:51+00:00","evidence":{"sameReceipt":true,"paymentCount":1,"debtCents":30000,"concurrentReplay":"NOT RUN"}}
