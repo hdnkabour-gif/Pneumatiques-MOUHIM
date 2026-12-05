@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import {readFileSync,appendFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const users=JSON.parse(readFileSync(process.env.UAT_CREDENTIAL_FILE,'utf8'));
+const dir=process.env.UAT_ARTIFACT_DIR;let browser;
+const record=r=>{appendFileSync(dir+'/browser.jsonl',JSON.stringify(r)+'\n');console.log(JSON.stringify(r));};
+try{
+ browser=await chromium.launch({headless:true});
+ const page=await browser.newPage({viewport:{width:390,height:900}});
+ await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+ await page.goto('http://127.0.0.1:3311/admin/login');await page.locator('input[type=email]').fill(users.manager.email);await page.locator('input[type=password]').fill(users.manager.password);await page.locator('button[type=submit]').click();await page.locator('input[type=password]').waitFor({state:'detached'});
+ await page.goto('http://127.0.0.1:3311/locale/fr');
+ const response=await page.goto('http://127.0.0.1:3311/admin/cash-desk');assert.equal(response.status(),200);
+ await page.getByText('Caisse continue',{exact:true}).waitFor();
+ await page.getByText(/Le registre a changé ou le comptage est ancien/).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Justifier et ajuster l’écart',exact:true}).count(),0);
+ await page.getByRole('button',{name:'Recompter la caisse',exact:true}).click();
+ await page.getByLabel('Montant compté',{exact:false}).fill('140');
+ await page.getByLabel('Motif',{exact:false}).fill('TEST nouveau comptage');
+ await page.locator('.fi-modal:visible button[type=submit]').click();
+ await page.getByRole('button',{name:'Justifier et ajuster l’écart',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Justifier et ajuster l’écart',exact:true}).click();
+ await page.getByLabel('Motif',{exact:false}).fill('TEST validation du manque');
+ await page.locator('.fi-modal:visible button[type=submit]').click();
+ await page.getByText('Écart ajusté et tracé',{exact:false}).waitFor();
+ await page.screenshot({path:dir+'/cash-recount-fr390.png',fullPage:true});
+ await page.reload();await page.getByText('Écart ajusté et tracé',{exact:false}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Justifier et ajuster l’écart',exact:true}).count(),0);
+ record({id:'PM-recount-real-browser',status:'PASS',scope:'actual Filament form, French mobile, old count retained; DB verify follows'});
+}catch(e){record({id:'PM-recount-real-browser',status:'FAIL',error:String(e.message).slice(0,900)});process.exitCode=1;}finally{await browser?.close();}
