@@ -25,7 +25,16 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Reverting a reviewed financial count chain by deleting rows is forbidden.
-        throw new RuntimeException('Versioned financial counts require a forward recovery migration.');
+        // Laravel DatabaseMigrations rolls back each isolated concurrency test.
+        // Never permit this schema rollback on a commercial database.
+        if (! app()->environment('testing') || DB::connection()->getDatabaseName() !== 'mouhim_test'
+            || DB::table('cash_continuity_counts')->whereNotNull('supersedes_id')->exists()) {
+            throw new RuntimeException('Versioned financial counts require a forward recovery migration.');
+        }
+        DB::statement('DROP INDEX cash_count_one_root');
+        DB::statement('DROP INDEX cash_count_history');
+        DB::statement('ALTER TABLE cash_continuity_counts DROP CONSTRAINT cash_count_previous_scope, DROP CONSTRAINT cash_count_identity_scope, DROP CONSTRAINT cash_count_revision_valid, DROP CONSTRAINT cash_count_successor_valid');
+        DB::statement('ALTER TABLE cash_continuity_counts DROP COLUMN supersedes_id, DROP COLUMN request_id, DROP COLUMN ledger_revision');
+        DB::statement('ALTER TABLE cash_continuity_counts ADD CONSTRAINT cash_continuity_counts_site_id_business_date_unique UNIQUE(site_id,business_date)');
     }
 };
