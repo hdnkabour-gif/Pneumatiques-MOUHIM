@@ -64,8 +64,11 @@ class CashRegister
     }
 
     /** Today's cash-day row, created if missing, then locked (SHARE or FOR UPDATE) in this transaction. */
-    private function lockDay(int $siteId, string $date, bool $shared): CashDay
+    public function lockDay(int $siteId, string $date, bool $shared): CashDay
     {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Cash day lock requires a transaction');
+        }
         $query = fn () => CashDay::query()->where('site_id', $siteId)->where('business_date', $date);
         if (! $query()->exists()) {
             // Concurrent creators: ON CONFLICT DO NOTHING, never a unique-violation abort.
@@ -80,6 +83,10 @@ class CashRegister
     public function summary(Site $site, ?CarbonImmutable $date = null): array
     {
         $date ??= $this->today();
+        $continuous = app(ContinuousCash::class);
+        if ($continuous->enabled($site->id, $date->toDateString())) {
+            return $continuous->summary($site, $date);
+        }
         [$from, $to] = [$date->startOfDay()->utc(), $date->endOfDay()->utc()];
         $payments = Payment::query()->where('site_id', $site->id)->whereBetween('received_at', [$from, $to])
             ->where('status', '!=', 'rejected')->get()->groupBy(fn ($p) => $p->method->value);
@@ -107,6 +114,9 @@ class CashRegister
             $day = $this->lockDay($site->id, $this->today()->toDateString(), shared: false);
             if ($day->isClosed()) {
                 throw BusinessRuleException::make('cash.errors.closed');
+            }
+            if (app(ContinuousCash::class)->enabled($site->id, $this->today()->toDateString())) {
+                throw BusinessRuleException::make('cash.errors.continuity_invalid');
             }
             $before = $day->opening_float_cents;
             $day->update(['opening_float_cents' => max(0, $cents)]);
@@ -159,6 +169,9 @@ class CashRegister
             if ($day->isClosed()) {
                 throw BusinessRuleException::make('cash.errors.closed');
             }
+            if (app(ContinuousCash::class)->enabled($site->id, $this->today()->toDateString())) {
+                throw BusinessRuleException::make('cash.errors.continuity_invalid');
+            }
             $expected = $this->summary($site)['expected'];
             $day->update(['expected_cents' => $expected, 'counted_cents' => $countedCents, 'difference_cents' => $countedCents - $expected,
                 'notes' => $notes, 'closed_by' => $user->id, 'closed_at' => now()]);
@@ -183,11 +196,14 @@ class CashRegister
         if (trim($reason) === '') {
             throw BusinessRuleException::make('approvals.errors.reason_required');
         }
-        if (! $user->can(Permission::ApprovalsDecide->value)) {
+        if (! $user->can(Permission::ApprovalsDecide->value) || ! $user->canAccessSite($site)) {
             throw BusinessRuleException::make('app.errors.forbidden');
         }
         DB::transaction(function () use ($site, $reason, $user) {
             $day = $this->lockDay($site->id, $this->today()->toDateString(), shared: false);
+            if (app(ContinuousCash::class)->enabled($site->id, $this->today()->toDateString())) {
+                throw BusinessRuleException::make('cash.errors.continuity_invalid');
+            }
             $day->update(['closed_at' => null, 'closed_by' => null, 'counted_cents' => null, 'difference_cents' => null, 'expected_cents' => null]);
             activity('cash')->causedBy($user)->performedOn($day)->event('cash_reopened')->withProperties(['reason' => $reason])
                 ->tap(fn ($a) => $a->site_id = $site->id)->log('cash_reopened');

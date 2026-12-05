@@ -1,4 +1,4 @@
-@php $s = $this->summary(); $day = $this->day(); $expenses = $this->expenses(); @endphp
+@php $s = $this->summary(); $day = $this->day(); $expenses = $this->expenses(); $continuous = $this->continuityEnabled(); $review = $continuous ? $this->review() : null; @endphp
 <x-filament-panels::page>
 <style>
     .cd { display: grid; gap: 12px; }
@@ -20,12 +20,25 @@
             — {{ __('cash.counted') }} {{ $this->money($day->counted_cents) }},
             <b style="color: {{ $day->difference_cents === 0 ? 'var(--success-600)' : 'var(--danger-600)' }}">{{ __('cash.difference') }} {{ $this->money($day->difference_cents) }}</b></div>
     @endif
+    @if ($continuous)
+        <div class="cd-box">
+            <b>{{ __('cash.continuity.title') }}</b>
+            <div>{{ __('cash.continuity.'. $review['cadence']) }} — {{ $review['next'] ?? '—' }}</div>
+            @if ($review['due'])<div role="status">{{ __('cash.continuity.due') }}</div>@endif
+            @if (!$s['opening_known'])<div role="status">{{ __('cash.continuity.unknown') }}</div>@endif
+            @if ($review['last'])
+                <div>{{ __('cash.continuity.last_count') }} {{ $review['last']->business_date }} — {{ $this->money((int) $review['last']->counted_cents) }}</div>
+                <div>{{ __('cash.difference') }} {{ $review['last']->difference_cents === null ? '—' : $this->money((int) $review['last']->difference_cents) }} @if($review['adjusted']) — {{ __('cash.continuity.adjusted') }} @endif</div>
+            @endif
+        </div>
+    @endif
     <div class="cd-grid">
-        <div class="cd-box cd-main"><small>{{ __('cash.expected') }}</small><b>{{ $this->money($s['expected']) }}</b></div>
-        <div class="cd-box"><small>{{ __('cash.float') }}</small><b>{{ $this->money($s['float']) }}</b></div>
+        <div class="cd-box cd-main"><small>{{ __($continuous && !$s['opening_known'] ? 'cash.continuity.provisional' : 'cash.expected') }}</small><b>{{ $this->money($s['expected']) }}</b></div>
+        <div class="cd-box"><small>{{ __($continuous && $s['opening_source'] === 'carried' ? 'cash.continuity.carried' : 'cash.float') }}</small><b>{{ $continuous && !$s['opening_known'] ? '—' : $this->money($s['float']) }}</b></div>
         <div class="cd-box"><small>{{ __('cash.cash_in') }}</small><b style="color: var(--success-600)">+{{ $this->money($s['cash_in']) }}</b></div>
         <div class="cd-box"><small>{{ __('cash.refunds') }}</small><b>−{{ $this->money($s['refunds']) }}</b></div>
         <div class="cd-box"><small>{{ __('cash.expenses') }}</small><b>−{{ $this->money($s['expenses']) }}</b></div>
+        @if($continuous)<div class="cd-box"><small>{{ __('cash.continuity.adjustments') }}</small><b>{{ $this->money($s['adjustments']) }}</b></div>@endif
         <div class="cd-box"><small>{{ __('cash.card_cheque') }}</small><b>{{ $this->money($s['card'] + $s['cheque']) }}</b></div>
     </div>
     <div class="cd-box">

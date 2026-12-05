@@ -9,12 +9,14 @@ use App\Filament\Support\PageHub;
 use App\Models\Expense;
 use App\Models\Site;
 use App\Services\Money\CashRegister;
+use App\Services\Money\ContinuousCash;
 use App\Support\Decimal;
 use App\Support\DocumentStorageGuard;
 use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -23,6 +25,7 @@ use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
 
 /** Today's cash of a site (§12): what came in, went out, what should be in the drawer; closing locks the day (D-29). */
 class CashDesk extends Page
@@ -76,6 +79,8 @@ class CashDesk extends Page
 
     public function site(): Site
     {
+        abort_unless($this->siteId && auth()->user()->canAccessSite($this->siteId), 403);
+
         return Site::query()->findOrFail($this->siteId);
     }
 
@@ -87,6 +92,16 @@ class CashDesk extends Page
     public function day()
     {
         return app(CashRegister::class)->day($this->site());
+    }
+
+    public function continuityEnabled(): bool
+    {
+        return app(ContinuousCash::class)->enabled($this->site()->id, app(CashRegister::class)->today()->toDateString());
+    }
+
+    public function review(): array
+    {
+        return app(ContinuousCash::class)->review($this->site(), app(CashRegister::class)->today());
     }
 
     public function expenses(): Collection
@@ -125,19 +140,61 @@ class CashDesk extends Page
                 ])
                 ->action(fn (array $data) => $run(fn () => app(CashRegister::class)->addExpense($this->site(), $data, auth()->user()), __('cash.saved'))),
             Action::make('float')->label(__('cash.float'))->icon(Heroicon::OutlinedBanknotes)->color('gray')
-                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && ! $this->day()->isClosed())
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && ! $this->continuityEnabled() && ! $this->day()->isClosed())
                 ->schema([Fields::money('cents', __('cash.float'))->required()->default(fn () => Decimal::fromCents($this->day()->opening_float_cents))])
                 ->action(fn (array $data) => $run(fn () => app(CashRegister::class)->setFloat($this->site(), (int) $data['cents'], auth()->user()), __('cash.saved'))),
             Action::make('close')->label(__('cash.close'))->icon(Heroicon::OutlinedLockClosed)->color('success')
-                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && ! $this->day()->isClosed())
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && ! $this->continuityEnabled() && ! $this->day()->isClosed())
                 ->modalDescription(fn () => __('cash.expected').' : '.$this->money($this->summary()['expected']))
                 ->schema([
                     Fields::money('counted', __('cash.counted'))->required(),
                     Textarea::make('notes')->label(__('cash.notes')),
                 ])
                 ->action(fn (array $data) => $run(fn () => app(CashRegister::class)->close($this->site(), (int) $data['counted'], $data['notes'] ?? null, auth()->user()), __('cash.closed'))),
+            Action::make('continuity')->label(__('cash.continuity.settings'))->icon(Heroicon::OutlinedCog6Tooth)
+                ->visible(fn () => auth()->user()->can(Permission::SettingsManage->value) && ! $this->day()->isClosed())
+                ->modalDescription(__('cash.continuity.settings_hint'))
+                ->schema([Select::make('cadence')->label(__('cash.continuity.cadence'))->required()
+                    ->options(collect(ContinuousCash::CADENCES)->mapWithKeys(fn ($c) => [$c => __('cash.continuity.'.$c)])->all())
+                    ->default(fn () => $this->review()['cadence'])])
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->configure($this->site(), $data['cadence'], auth()->user()), __('cash.saved'))),
+            Action::make('initialOpening')->label(__('cash.continuity.initial'))->icon(Heroicon::OutlinedBanknotes)
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->summary()['opening_known'] === false && $this->review()['counted_today'] === false)
+                ->modalDescription(__('cash.continuity.initial_hint'))
+                ->schema([Fields::money('amount', __('cash.float'))->required(), Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500)])
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->initialize($this->site(), (int) $data['amount'], $data['reason'], auth()->user()), __('cash.saved'))),
+            Action::make('physicalCount')->label(__('cash.continuity.count'))->icon(Heroicon::OutlinedCalculator)->color('success')
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->review()['counted_today'] === false)
+                ->modalDescription(fn () => $this->summary()['opening_known'] ? __('cash.expected').' : '.$this->money($this->summary()['expected']) : __('cash.continuity.unknown'))
+                ->schema([Fields::money('counted', __('cash.counted'))->required(), Textarea::make('reason')->label(__('cash.notes'))->maxLength(500)])
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->count($this->site(), (int) $data['counted'], $data['reason'] ?? null, auth()->user()), __('cash.saved'))),
+            Action::make('cashAdjustment')->label(__('cash.continuity.adjustments'))->icon(Heroicon::OutlinedArrowsRightLeft)
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->summary()['opening_known'])
+                ->schema([
+                    Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
+                    Select::make('kind')->label(__('cash.category'))->options(['deposit' => __('cash.continuity.deposit'), 'withdrawal' => __('cash.continuity.withdrawal')])->required(),
+                    Fields::money('amount', __('money.amount'))->required(),
+                    Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500),
+                ])
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], $data['kind'], $data['kind'] === 'withdrawal' ? 0 - (int) $data['amount'] : (int) $data['amount'], $data['reason'], null, auth()->user()), __('cash.saved'))),
+            Action::make('settleVariance')->label(__('cash.continuity.settle'))->icon(Heroicon::OutlinedCalculator)
+                ->visible(function () {
+                    if (! auth()->user()->can(Permission::CashClose->value) || ! $this->continuityEnabled()) {
+                        return false;
+                    }
+                    $r = $this->review();
+
+                    return $r['last'] && $r['last']->difference_cents !== null && (int) $r['last']->difference_cents !== 0 && $r['adjusted'] === false;
+                })
+                ->schema([
+                    Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
+                    Hidden::make('count_id')->default(fn () => $this->review()['last']?->id),
+                    Hidden::make('signed')->default(fn () => $this->review()['last']?->difference_cents),
+                    Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500),
+                ])
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], 'variance', (int) $data['signed'], $data['reason'], (int) $data['count_id'], auth()->user()), __('cash.saved'))),
             Action::make('reopen')->label(__('cash.reopen'))->icon(Heroicon::OutlinedLockOpen)->color('warning')
-                ->visible(fn () => auth()->user()->can(Permission::ApprovalsDecide->value) && $this->day()->isClosed())
+                ->visible(fn () => auth()->user()->can(Permission::ApprovalsDecide->value) && ! $this->continuityEnabled() && $this->day()->isClosed())
                 ->schema([TextInput::make('reason')->label(__('sales.fields.reason'))->required()])
                 ->action(fn (array $data) => $run(fn () => app(CashRegister::class)->reopen($this->site(), $data['reason'], auth()->user()), __('cash.saved'))),
         ];

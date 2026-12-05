@@ -1,0 +1,68 @@
+name: Isolated PNEU cash continuity review
+
+on:
+  push:
+    branches: ['astra/pneu-cash-continuity-20261205']
+
+jobs:
+  pest:
+    runs-on: ubuntu-24.04
+
+    services:
+      postgres:
+        # Same major version as the Railway database server.
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: mouhim
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: mouhim_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U mouhim"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: mouhim
+      DB_PASSWORD: secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pgsql, intl, zip, gd, bcmath
+          coverage: none
+
+      # pg_dump refuses a newer server: the client must match the PostgreSQL 18 server.
+      - name: Install PostgreSQL 18 client (pg_dump / psql for backup tests)
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          # The runner's libpq-dev would be upgraded too and clash with postgresql-common over
+          # /usr/bin/pg_config; it is not needed (PHP extensions are already installed).
+          sudo apt-get remove -y libpq-dev
+          sudo apt-get update && sudo apt-get install -y postgresql-client-18
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+
+      - name: Check PostgreSQL client and server versions
+        run: |
+          pg_dump --version
+          PGPASSWORD=secret psql -h 127.0.0.1 -U mouhim -d mouhim_test -tAc 'show server_version'
+
+      - name: Install dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare application
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Encrypted synthetic restore of continuous cash
+        run: vendor/bin/pest tests/Feature/Foundation/BackupRestoreBusinessDataTest.php --filter='restores continuous cash'
+      - name: Code style on changed PHP only
+        if: always()
+        run: vendor/bin/pint --test -v app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_170000_create_continuous_cash_tables.php tests/Feature/Money/ContinuousCashTest.php tests/Feature/Foundation/BackupRestoreBusinessDataTest.php tests/Concurrency/CashDayCloseRaceTest.php tests/Concurrency/bin/cash-op.php lang/fr/cash.php lang/ar/cash.php
