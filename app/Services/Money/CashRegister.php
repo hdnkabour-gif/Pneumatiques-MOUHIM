@@ -66,6 +66,9 @@ class CashRegister
     /** Today's cash-day row, created if missing, then locked (SHARE or FOR UPDATE) in this transaction. */
     public function lockDay(int $siteId, string $date, bool $shared): CashDay
     {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('Cash day lock requires a transaction');
+        }
         $query = fn () => CashDay::query()->where('site_id', $siteId)->where('business_date', $date);
         if (! $query()->exists()) {
             // Concurrent creators: ON CONFLICT DO NOTHING, never a unique-violation abort.
@@ -193,11 +196,14 @@ class CashRegister
         if (trim($reason) === '') {
             throw BusinessRuleException::make('approvals.errors.reason_required');
         }
-        if (! $user->can(Permission::ApprovalsDecide->value)) {
+        if (! $user->can(Permission::ApprovalsDecide->value) || ! $user->canAccessSite($site)) {
             throw BusinessRuleException::make('app.errors.forbidden');
         }
         DB::transaction(function () use ($site, $reason, $user) {
             $day = $this->lockDay($site->id, $this->today()->toDateString(), shared: false);
+            if (app(ContinuousCash::class)->enabled($site->id, $this->today()->toDateString())) {
+                throw BusinessRuleException::make('cash.errors.continuity_invalid');
+            }
             $day->update(['closed_at' => null, 'closed_by' => null, 'counted_cents' => null, 'difference_cents' => null, 'expected_cents' => null]);
             activity('cash')->causedBy($user)->performedOn($day)->event('cash_reopened')->withProperties(['reason' => $reason])
                 ->tap(fn ($a) => $a->site_id = $site->id)->log('cash_reopened');
