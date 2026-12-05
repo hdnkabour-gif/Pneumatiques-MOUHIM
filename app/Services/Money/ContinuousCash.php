@@ -42,7 +42,7 @@ class ContinuousCash
         $cash = app(CashRegister::class);
         $date = $cash->today()->toDateString();
         $day = $cash->lockDay($site->id, $date, shared: false);
-        if ($day->isClosed()) {
+        if ($day->isClosed() || $cash->today()->toDateString() !== $date) {
             throw BusinessRuleException::make('cash.errors.closed');
         }
 
@@ -105,37 +105,45 @@ class ContinuousCash
                 SELECT COALESCE(sum(amount_cents) FILTER (WHERE method='cash' AND received_at>=start_at),0) AS cash_in,
                        COALESCE(sum(amount_cents) FILTER (WHERE method='card' AND received_at>=start_at),0) AS card,
                        COALESCE(sum(amount_cents) FILTER (WHERE method='cheque' AND received_at>=start_at),0) AS cheque,
-                       COALESCE(sum(amount_cents) FILTER (WHERE method='cash' AND received_at<start_at),0) AS prior
+                       COALESCE(sum(amount_cents) FILTER (WHERE method='cash' AND received_at<start_at),0) AS prior,
+                       encode(sha256(convert_to(COALESCE(string_agg(concat_ws(':',id,amount_cents,received_at), '|' ORDER BY id) FILTER (WHERE method='cash'),''),'UTF8')),'hex') AS revision
                 FROM payments CROSS JOIN args
                 WHERE site_id=site AND status<>'rejected' AND received_at<end_at
                   AND received_at>=COALESCE((SELECT (business_date::timestamp AT TIME ZONE tz) AT TIME ZONE 'UTC' FROM a),start_at)
             ), r AS (
                 SELECT COALESCE(sum(total_ttc_cents) FILTER (WHERE confirmed_at>=start_at),0) AS refunds,
-                       COALESCE(sum(total_ttc_cents) FILTER (WHERE confirmed_at<start_at),0) AS prior
+                       COALESCE(sum(total_ttc_cents) FILTER (WHERE confirmed_at<start_at),0) AS prior,
+                       encode(sha256(convert_to(COALESCE(string_agg(concat_ws(':',id,total_ttc_cents,confirmed_at), '|' ORDER BY id),''),'UTF8')),'hex') AS revision
                 FROM sales CROSS JOIN args
                 WHERE site_id=site AND kind='credit_note' AND status='confirmed' AND refund_method='cash' AND confirmed_at<end_at
                   AND confirmed_at>=COALESCE((SELECT (business_date::timestamp AT TIME ZONE tz) AT TIME ZONE 'UTC' FROM a),start_at)
             ), e AS (
                 SELECT COALESCE(sum(amount_cents) FILTER (WHERE business_date=day),0) AS expenses,
-                       COALESCE(sum(amount_cents) FILTER (WHERE business_date<day),0) AS prior
+                       COALESCE(sum(amount_cents) FILTER (WHERE business_date<day),0) AS prior,
+                       encode(sha256(convert_to(COALESCE(string_agg(concat_ws(':',id,amount_cents,business_date), '|' ORDER BY id),''),'UTF8')),'hex') AS revision
                 FROM expenses CROSS JOIN args WHERE site_id=site AND paid_in_cash AND business_date<=day
                   AND business_date>=COALESCE((SELECT business_date FROM a),day)
             ), j AS (
                 SELECT COALESCE(sum(signed_cents) FILTER (WHERE business_date=day),0) AS adjustments,
-                       COALESCE(sum(signed_cents) FILTER (WHERE business_date<day),0) AS prior
+                       COALESCE(sum(signed_cents) FILTER (WHERE business_date<day),0) AS prior,
+                       encode(sha256(convert_to(COALESCE(string_agg(concat_ws(':',id,signed_cents,business_date), '|' ORDER BY id),''),'UTF8')),'hex') AS revision
                 FROM cash_continuity_adjustments CROSS JOIN args WHERE site_id=site AND business_date<=day
                   AND business_date>=COALESCE((SELECT business_date FROM a),day)
             )
             SELECT p.cash_in,p.card,p.cheque,r.refunds,e.expenses,j.adjustments,
                 (SELECT amount_cents FROM a)+p.prior-r.prior-e.prior+j.prior AS opening,
-                (SELECT business_date FROM a) AS anchor_date
+                (SELECT business_date FROM a) AS anchor_date, (SELECT amount_cents FROM a) AS anchor_amount,
+                p.revision AS p_revision,r.revision AS r_revision,e.revision AS e_revision,j.revision AS j_revision
             FROM p,r,e,j
             SQL, [$site->id, $d, $site->id, $d, $from->format('Y-m-d H:i:s'), $to->format('Y-m-d H:i:s'), config('mouhim.timezone')]);
         $opening = $r->opening === null ? null : (int) $r->opening;
         $net = (int) $r->cash_in - (int) $r->refunds - (int) $r->expenses;
         $adjustments = (int) $r->adjustments;
+        // Fingerprint the actual cash rows, not their net. Equal-and-opposite writes
+        // or backdated changes within the anchor window still invalidate a count.
+        $revision = hash('sha256', json_encode([$site->id, $d, $r->anchor_date, $r->anchor_amount, $r->p_revision, $r->r_revision, $r->e_revision, $r->j_revision], JSON_THROW_ON_ERROR));
 
-        return ['float' => $opening ?? 0, 'opening_known' => $opening !== null, 'opening_source' => $opening === null ? 'unknown' : ($r->anchor_date === $d ? 'initial' : 'carried'),
+        return ['ledger_revision' => $revision, 'float' => $opening ?? 0, 'opening_known' => $opening !== null, 'opening_source' => $opening === null ? 'unknown' : ($r->anchor_date === $d ? 'initial' : 'carried'),
             'cash_in' => (int) $r->cash_in, 'refunds' => (int) $r->refunds, 'expenses' => (int) $r->expenses, 'adjustments' => $adjustments,
             'net_movement' => $net, 'expected' => ($opening ?? 0) + $net + $adjustments,
             'card' => (int) $r->card, 'cheque' => (int) $r->cheque];
@@ -145,7 +153,7 @@ class ContinuousCash
     {
         $d = $date->toDateString();
         $policy = DB::table('cash_continuity_policies')->where('site_id', $site->id)->where('business_date', '<=', $d)->orderByDesc('id')->first();
-        $last = DB::table('cash_continuity_counts')->where('site_id', $site->id)->where('business_date', '<=', $d)->orderByDesc('business_date')->first();
+        $last = DB::table('cash_continuity_counts')->where('site_id', $site->id)->where('business_date', '<=', $d)->orderByDesc('business_date')->orderByDesc('id')->first();
         $anchor = DB::table('cash_continuity_openings')->where('site_id', $site->id)->where('business_date', '<=', $d)->first();
         $cadence = $policy?->cadence ?? 'daily';
         $since = collect([$last?->business_date, $anchor?->business_date, $policy?->business_date])->filter()->max();
@@ -157,25 +165,60 @@ class ContinuousCash
             default => $basis->addDay(),
         };
 
+        $adjusted = $last && DB::table('cash_continuity_adjustments')->where('count_id', $last->id)->exists();
+        $stale = $last && ! $adjusted && (! $last->ledger_revision || $this->summary($site, CarbonImmutable::parse($last->business_date, config('mouhim.timezone')))['ledger_revision'] !== $last->ledger_revision);
+
         return ['cadence' => $cadence, 'next' => $due?->toDateString(), 'due' => $due !== null && $d >= $due->toDateString(),
-            'last' => $last, 'counted_today' => $last?->business_date === $d,
-            'adjusted' => $last && DB::table('cash_continuity_adjustments')->where('count_id', $last->id)->exists()];
+            'last' => $last, 'counted_today' => $last?->business_date === $d, 'adjusted' => $adjusted, 'stale' => $stale];
     }
 
-    public function count(Site $site, int $counted, ?string $reason, User $user): void
+    public function count(Site $site, int $counted, ?string $reason, User $user, ?string $observedRevision = null): void
+    {
+        $this->recordCount($site, $counted, $reason, $user, $observedRevision, null, null);
+    }
+
+    public function recount(Site $site, int $counted, string $reason, User $user, string $observedRevision, int $supersedesId, string $requestId): void
+    {
+        if (! Str::isUuid($requestId) || ! preg_match('/^[0-9a-f]{64}$/D', $observedRevision) || $supersedesId < 1 || mb_strlen(trim($reason)) < 3) {
+            throw BusinessRuleException::make('cash.errors.continuity_invalid');
+        }
+        $this->recordCount($site, $counted, $reason, $user, $observedRevision, $supersedesId, $requestId);
+    }
+
+    private function recordCount(Site $site, int $counted, ?string $reason, User $user, ?string $observedRevision, ?int $supersedesId, ?string $requestId): void
     {
         $this->authorize($user, $site, Permission::CashClose);
         $reason = trim($reason ?? '');
         if ($counted < 0 || $counted > 10000000000 || mb_strlen($reason) > 500) {
             throw BusinessRuleException::make('cash.errors.continuity_invalid');
         }
-        DB::transaction(function () use ($site, $counted, $reason, $user) {
+        DB::transaction(function () use ($site, $counted, $reason, $user, $observedRevision, $supersedesId, $requestId) {
             $date = $this->lock($site);
             $this->requireEnabled($site, $date);
-            if (DB::table('cash_continuity_counts')->where('site_id', $site->id)->where('business_date', $date)->exists()) {
+            if ($requestId !== null) {
+                DB::select('SELECT pg_advisory_xact_lock(hashtextextended(?, 0))', ['pneu-cash-recount:'.$requestId]);
+                $existing = DB::table('cash_continuity_counts')->where('request_id', $requestId)->first();
+                if ($existing) {
+                    if ((int) $existing->site_id !== $site->id || (int) $existing->user_id !== $user->id
+                        || (int) $existing->counted_cents !== $counted || $existing->reason !== $reason
+                        || (int) $existing->supersedes_id !== $supersedesId || $existing->ledger_revision !== $observedRevision) {
+                        throw BusinessRuleException::make('cash.errors.continuity_duplicate');
+                    }
+
+                    return;
+                }
+            }
+            $last = DB::table('cash_continuity_counts')->where('site_id', $site->id)->where('business_date', $date)->orderByDesc('id')->first();
+            if ($supersedesId === null && $last) {
                 throw BusinessRuleException::make('cash.errors.continuity_duplicate');
             }
-            $s = $this->summary($site, app(CashRegister::class)->today());
+            if ($supersedesId !== null && (! $last || (int) $last->id !== $supersedesId)) {
+                throw BusinessRuleException::make('cash.errors.continuity_stale');
+            }
+            $s = $this->summary($site, CarbonImmutable::parse($date, config('mouhim.timezone')));
+            if ($observedRevision !== null && $s['ledger_revision'] !== $observedRevision) {
+                throw BusinessRuleException::make('cash.errors.continuity_stale');
+            }
             $expected = $s['opening_known'] ? $s['expected'] : null;
             $difference = $expected === null ? null : $counted - $expected;
             if (($difference === null || $difference !== 0) && $reason === '') {
@@ -183,8 +226,10 @@ class ContinuousCash
             }
             $id = DB::table('cash_continuity_counts')->insertGetId(['site_id' => $site->id, 'business_date' => $date,
                 'expected_cents' => $expected, 'counted_cents' => $counted, 'difference_cents' => $difference,
-                'reason' => $reason ?: null, 'user_id' => $user->id, 'created_at' => now()]);
-            $this->log($site, $user, 'cash_continuity_count', ['id' => $id, 'date' => $date, 'expected' => $expected, 'counted' => $counted, 'difference' => $difference, 'reason' => $reason]);
+                'reason' => $reason ?: null, 'user_id' => $user->id, 'created_at' => now(), 'supersedes_id' => $supersedesId,
+                'request_id' => $requestId, 'ledger_revision' => $s['ledger_revision']]);
+            $this->log($site, $user, 'cash_continuity_count', ['id' => $id, 'date' => $date, 'supersedes_id' => $supersedesId,
+                'expected' => $expected, 'counted' => $counted, 'difference' => $difference, 'reason' => $reason]);
         });
     }
 
@@ -210,19 +255,20 @@ class ContinuousCash
 
                 return;
             }
-            if (! $this->summary($site, app(CashRegister::class)->today())['opening_known']) {
+            if (! $this->summary($site, CarbonImmutable::parse($date, config('mouhim.timezone')))['opening_known']) {
                 throw BusinessRuleException::make('cash.errors.continuity_invalid');
             }
             if ($countId !== null) {
-                $last = DB::table('cash_continuity_counts')->where('site_id', $site->id)->orderByDesc('business_date')->first();
+                $last = DB::table('cash_continuity_counts')->where('site_id', $site->id)->orderByDesc('business_date')->orderByDesc('id')->first();
                 if (! $last || (int) $last->id !== $countId || $last->difference_cents === null || (int) $last->difference_cents !== $signed
                     || DB::table('cash_continuity_adjustments')->where('count_id', $countId)->exists()) {
                     throw BusinessRuleException::make('cash.errors.continuity_invalid');
                 }
                 // A late entry must not make an old discrepancy silently correctable.
                 $at = CarbonImmutable::parse($last->business_date, config('mouhim.timezone'));
-                if ($this->summary($site, $at)['expected'] !== (int) $last->expected_cents) {
-                    throw BusinessRuleException::make('cash.errors.continuity_invalid');
+                $original = $this->summary($site, $at);
+                if (! $last->ledger_revision || $original['ledger_revision'] !== $last->ledger_revision || $original['expected'] !== (int) $last->expected_cents) {
+                    throw BusinessRuleException::make('cash.errors.continuity_stale');
                 }
             }
             DB::table('cash_continuity_adjustments')->insert(['id' => $id, 'site_id' => $site->id, 'business_date' => $date,

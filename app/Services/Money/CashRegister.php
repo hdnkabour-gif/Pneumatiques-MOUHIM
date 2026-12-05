@@ -69,6 +69,10 @@ class CashRegister
         if (DB::transactionLevel() === 0) {
             throw new \LogicException('Cash day lock requires a transaction');
         }
+        // Site-wide barrier also covers an in-flight previous-day operation at midnight.
+        // Shared ordinary writers coexist; physical review takes the exclusive counterpart.
+        $lock = $shared ? 'pg_advisory_xact_lock_shared' : 'pg_advisory_xact_lock';
+        DB::select("SELECT {$lock}(hashtextextended(?, 0))", ['pneu-cash-site:'.$siteId]);
         $query = fn () => CashDay::query()->where('site_id', $siteId)->where('business_date', $date);
         if (! $query()->exists()) {
             // Concurrent creators: ON CONFLICT DO NOTHING, never a unique-violation abort.

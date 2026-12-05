@@ -1,8 +1,8 @@
-name: Isolated PNEU cash continuity review
+name: Isolated PNEU versioned cash recount
 
 on:
   push:
-    branches: ['astra/pneu-cash-continuity-20261205']
+    branches: ['astra/pneu-cash-recount-20261205']
 
 jobs:
   pest:
@@ -18,7 +18,7 @@ jobs:
           POSTGRES_DB: mouhim_test
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U mouhim"
+          --health-cmd "pg_isready -U mouhim -d mouhim_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
 
     env:
@@ -61,8 +61,12 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      - name: Recount and existing cash behavior
+        run: vendor/bin/pest tests/Feature/Money/ContinuousCashTest.php
+      - name: Concurrency with changed site lock
+        run: vendor/bin/pest tests/Concurrency/CashDayCloseRaceTest.php
       - name: Encrypted synthetic restore of continuous cash
         run: vendor/bin/pest tests/Feature/Foundation/BackupRestoreBusinessDataTest.php --filter='restores continuous cash'
       - name: Code style on changed PHP only
         if: always()
-        run: vendor/bin/pint --test -v app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_170000_create_continuous_cash_tables.php tests/Feature/Money/ContinuousCashTest.php tests/Feature/Foundation/BackupRestoreBusinessDataTest.php tests/Concurrency/CashDayCloseRaceTest.php tests/Concurrency/bin/cash-op.php lang/fr/cash.php lang/ar/cash.php
+        run: vendor/bin/pint --test -v app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_200000_add_versioned_cash_counts.php tests/Feature/Money/ContinuousCashTest.php tests/Feature/Foundation/BackupRestoreBusinessDataTest.php tests/Concurrency/CashDayCloseRaceTest.php tests/Concurrency/bin/cash-op.php lang/fr/cash.php lang/ar/cash.php

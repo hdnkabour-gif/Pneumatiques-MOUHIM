@@ -12,6 +12,7 @@ use App\Models\Activity;
 use App\Models\Customer;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\User;
 use App\Services\Money\CashRegister;
 use App\Services\Money\ContinuousCash;
 use App\Services\Stock\StockService;
@@ -124,4 +125,49 @@ it('records an actual count with unknown balance without inventing an expected a
     expect($last->expected_cents)->toBeNull()->and($last->difference_cents)->toBeNull();
     ($this->sell)();
     expect($this->cash->summary(site('M01')))->toMatchArray(['opening_known' => false, 'expected' => 100000]);
+});
+
+it('RECOUNT refuses equal-net stale settlement, preserves both counts and posts one explicit variance', function () {
+    $site = site('M01');
+    $this->continuous->configure($site, 'manual', $this->owner);
+    $this->continuous->initialize($site, 20000, 'TEST opening', $this->manager);
+    $this->continuous->count($site, 19000, 'TEST shortage', $this->manager);
+    $old = $this->continuous->review($site, $this->cash->today())['last'];
+    ($this->sell)();
+    $this->cash->addExpense($site, ['category' => 'other', 'amount_cents' => 50000, 'description' => 'TEST cash expense'], $this->seller);
+    $summary = $this->cash->summary($site);
+    expect($summary['expected'])->toBe(20000)->and($summary['ledger_revision'])->not->toBe($old->ledger_revision);
+    expect($this->continuous->review($site, $this->cash->today())['stale'])->toBeTrue();
+    expect(fn () => $this->continuous->adjust($site, (string) Str::uuid(), 'variance', -1000, 'TEST stale', (int) $old->id, $this->manager))->toThrow(BusinessRuleException::class);
+    $key = (string) Str::uuid();
+    $recount = fn (User $user, string $revision, string $operation) => $this->continuous->recount($site, 19000, 'TEST new count', $user, $revision, (int) $old->id, $operation);
+    expect(fn () => $recount($this->seller, $summary['ledger_revision'], $key))->toThrow(BusinessRuleException::class);
+    expect(fn () => $recount($this->manager, $old->ledger_revision, $key))->toThrow(BusinessRuleException::class);
+    $recount($this->manager, $summary['ledger_revision'], $key);
+    $recount($this->manager, $summary['ledger_revision'], $key);
+    expect(fn () => $recount($this->manager, $summary['ledger_revision'], (string) Str::uuid()))->toThrow(BusinessRuleException::class);
+    $new = $this->continuous->review($site, $this->cash->today())['last'];
+    expect((int) $new->supersedes_id)->toBe((int) $old->id);
+    expect(fn () => $this->continuous->adjust($site, (string) Str::uuid(), 'variance', -1000, 'TEST superseded count', (int) $old->id, $this->manager))->toThrow(BusinessRuleException::class);
+    $adjust = (string) Str::uuid();
+    $this->continuous->adjust($site, $adjust, 'variance', -1000, 'TEST approved shortage', (int) $new->id, $this->manager);
+    $this->continuous->adjust($site, $adjust, 'variance', -1000, 'TEST approved shortage', (int) $new->id, $this->manager);
+    expect(DB::table('cash_continuity_counts')->count())->toBe(2)
+        ->and(DB::table('cash_continuity_adjustments')->count())->toBe(1)
+        ->and($this->cash->summary($site)['expected'])->toBe(19000)
+        ->and((int) DB::table('cash_continuity_counts')->where('id', $old->id)->value('counted_cents'))->toBe(19000)
+        ->and($this->cash->day($site)->isClosed())->toBeFalse();
+});
+
+it('RECOUNT exposes an explicit manager action without erasing the original count', function () {
+    $site = site('M01');
+    $this->continuous->configure($site, 'monthly', $this->owner);
+    $this->continuous->initialize($site, 20000, 'TEST opening', $this->manager);
+    $this->continuous->count($site, 20000, null, $this->manager);
+    $old = $this->continuous->review($site, $this->cash->today())['last'];
+    $this->manager->update(['default_site_id' => $site->id]);
+    $this->actingAs($this->manager);
+    Livewire::test(CashDesk::class)->callAction('physicalRecount', ['counted' => '200,00', 'reason' => 'TEST second count'])->assertHasNoActionErrors();
+    $last = $this->continuous->review($site, $this->cash->today())['last'];
+    expect((int) $last->supersedes_id)->toBe((int) $old->id)->and(DB::table('cash_continuity_counts')->count())->toBe(2);
 });

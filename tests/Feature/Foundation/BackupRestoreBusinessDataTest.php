@@ -209,6 +209,9 @@ it('restores continuous cash, private receipt and append-only count from an encr
             'description' => 'TEST receipt', 'photo' => $folder.'/expenses/receipt.jpg'], $seller);
         $continuous->count(site('M01'), 65000, null, $manager);
         $continuous->adjust(site('M01'), (string) Str::uuid(), 'deposit', 10000, 'TEST cash contribution', null, $manager);
+        $old = $continuous->review(site('M01'), $cash->today())['last'];
+        $revision = $cash->summary(site('M01'))['ledger_revision'];
+        $continuous->recount(site('M01'), 75000, 'TEST second count', $manager, $revision, (int) $old->id, (string) Str::uuid());
         $config = config('backup_business_test');
         $config['backup']['password'] = 'synthetic-archive-test-only';
         $config['backup']['source']['files']['include'] = [$documents];
@@ -229,7 +232,10 @@ it('restores continuous cash, private receipt and append-only count from an encr
         useConnection('business_restored');
         expect($cash->summary(site('M01')))->toMatchArray(['opening_known' => true, 'float' => 20000, 'cash_in' => 50000, 'expenses' => 5000, 'adjustments' => 10000, 'expected' => 75000]);
         $review = $continuous->review(site('M01'), $cash->today());
-        expect($review['cadence'])->toBe('monthly')->and((int) $review['last']->counted_cents)->toBe(65000);
+        expect($review['cadence'])->toBe('monthly')->and((int) $review['last']->counted_cents)->toBe(75000)
+            ->and((int) $review['last']->supersedes_id)->toBe((int) $old->id)
+            ->and($review['last']->ledger_revision)->toBe($revision)
+            ->and(DB::table('cash_continuity_counts')->count())->toBe(2);
         $restoredFile = RestoreDatabaseBackupAction::restoredFilesRoot().'/mouhim_business_restored-documents/'.$expense->photo;
         expect(file_get_contents($restoredFile))->toBe('SYNTHETIC RECEIPT')
             ->and(fn () => DB::table('cash_continuity_counts')->delete())->toThrow(QueryException::class);

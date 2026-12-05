@@ -26,6 +26,7 @@
             <div>{{ __('cash.continuity.'. $review['cadence']) }} — {{ $review['next'] ?? '—' }}</div>
             @if ($review['due'])<div role="status">{{ __('cash.continuity.due') }}</div>@endif
             @if (!$s['opening_known'])<div role="status">{{ __('cash.continuity.unknown') }}</div>@endif
+            @if ($review['stale'])<div role="status">{{ __('cash.errors.continuity_stale') }}</div>@endif
             @if ($review['last'])
                 <div>{{ __('cash.continuity.last_count') }} {{ $review['last']->business_date }} — {{ $this->money((int) $review['last']->counted_cents) }}</div>
                 <div>{{ __('cash.difference') }} {{ $review['last']->difference_cents === null ? '—' : $this->money((int) $review['last']->difference_cents) }} @if($review['adjusted']) — {{ __('cash.continuity.adjusted') }} @endif</div>
