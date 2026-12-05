@@ -1,0 +1,4 @@
+{"id":"PM-22-browser-fr-1440","status":"PASS","scope":"UI smoke","evidence":{"width":1440,"scroll":1440,"lang":"fr","dir":"ltr"},"runId":47531858948,"jobId":145710605670,"head":"e7ce98e1205de973aa348e10e3e3cb0f07de3b0a"}
+{"id":"PM-22-browser-fr-390","status":"PASS","scope":"UI smoke","evidence":{"width":390,"scroll":390,"lang":"fr","dir":"ltr"},"runId":47531858948,"jobId":145710605670,"head":"e7ce98e1205de973aa348e10e3e3cb0f07de3b0a"}
+{"id":"PM-22-browser-ar-390","status":"PASS","scope":"UI smoke","evidence":{"width":390,"scroll":390,"lang":"ar","dir":"rtl"},"runId":47531858948,"jobId":145710605670,"head":"e7ce98e1205de973aa348e10e3e3cb0f07de3b0a"}
+{"id":"PM-01-browser-seller-admin","status":"PASS","scope":"UI HTTP","evidence":{"status":403},"runId":47531858948,"jobId":145710605670,"head":"e7ce98e1205de973aa348e10e3e3cb0f07de3b0a"}

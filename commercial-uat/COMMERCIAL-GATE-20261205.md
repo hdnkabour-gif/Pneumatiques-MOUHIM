@@ -6,7 +6,7 @@ Application base: 641dcf177b558b6af6417469a992cbb9daa64323. Only synthetic UAT h
 
 | ID | السيناريو | المتطلبات | الخطوات | المتوقع | الخطورة | الحالة | الدليل |
 |---|---|---|---|---|---|---|---|
-| PM-UAT-01 | الدخول والأدوار | حسابات TEST manager/vendeur/atelier | ادخل بكل دور؛ حاول رابط الإدارة مباشرة | الوظائف المصرح بها فقط؛ API ترفض غير المصرح | P0 | PARTIAL | PN01 صلاحيات Actions مثبتة؛ دخول كل الأدوار وواجهة الإدارة باقٍ |
+| PM-UAT-01 | الدخول والأدوار | حسابات TEST manager/vendeur/atelier | ادخل بكل دور؛ حاول رابط الإدارة مباشرة | الوظائف المصرح بها فقط؛ API ترفض غير المصرح | P0 | PARTIAL | PN01 صلاحيات Actions مثبتة؛ دخول البائع UI ومنع الإدارة403 مثبتان؛ دخول بقية الأدوار باقٍ |
 | PM-UAT-02 | مخزون البداية | منتج جديد 10 وحدات | سجل رصيداً ابتدائياً وتحقق من الفرع والكمية | 10 وحدات، أثر تدقيق، دون حركة بيع | P1 | PARTIAL | PN02 كمية 10 مثبتة؛ مراجعة أثر التدقيق باقية |
 | PM-UAT-03 | بيع نقدي | 10 وحدات بسعر 500، صندوق مفتوح | بع وحدتين، اقبض 1000، راجع الفاتورة | رصيد 8؛ قبض 1000 مرة واحدة؛ الفاتورة متسقة | P0 | PASS | PN03 بيع 2×500، قبض1000، مخزون8 |
 | PM-UAT-04 | بيع آجل | عميل وهمي بسقف ائتمان معتمد | بع 1000 دون قبض | دين 1000؛ لا زيادة نقدية؛ مخزون ينقص | P0 | PASS | PN04 دين1000 دون قبض |
@@ -27,7 +27,7 @@ Application base: 641dcf177b558b6af6417469a992cbb9daa64323. Only synthetic UAT h
 | PM-UAT-19 | وثائق خاصة | وصل/ملف اصطناعي | افتح بالدور المصرح ثم دون جلسة وبدور آخر | وصول مصرح فقط؛ لا رابط عام؛ دليل منقح | P0 | PASS | PN19 guest302/storekeeper403/seller200؛ no-store وغير عام |
 | PM-UAT-20 | تصدير ومطابقة | بيع/قبض/إرجاع ومخزون TEST | صدّر إن وجدت الوظيفة وقارن التقارير بالسجل | الأرقام تتطابق؛ الصلاحية محترمة؛ VERIFY صيغة التصدير | P1 | PARTIAL | PN20 XLSX مطابق للبيع والقبض؛ صلاحيات التصدير باقية |
 | PM-UAT-21 | استرجاع أرشيف | أرشيف مشفر خارجي حديث من بيئة مصرح بها | Astra يسترجع إلى هدف معزول ويطابق أرصدة/ملفات | DB+ملفات سليمة؛ تطابق أرصدة؛ إثبات decrypt وrestore؛ ليس مجرد R2 read | P0 | BLOCKED | الأرشيف موجود ومتحقق البصمة؛ المفتاح الأصلي غير متاح بقناة آمنة |
-| PM-UAT-22 | تجربة واجهة | PC + هاتف، FR/AR حسب المتاح | تنقل/بحث منتج/سلة/فاتورة، تحقق RTL ورسائل خطأ | لا تداخل أو اختفاء إجراءات أساسية؛ VERIFY اللغات | P2 | PARTIAL | Chromium البديل قيد التنفيذ؛ دورة السلة والفاتورة غير مكتملة |
+| PM-UAT-22 | تجربة واجهة | PC + هاتف، FR/AR حسب المتاح | تنقل/بحث منتج/سلة/فاتورة، تحقق RTL ورسائل خطأ | لا تداخل أو اختفاء إجراءات أساسية؛ VERIFY اللغات | P2 | PARTIAL | UI smoke FR1440/FR390/AR390 PASS؛ دورة السلة والفاتورة غير مكتملة |
 
 ## Release blockers
 
@@ -40,3 +40,6 @@ Worker candidate remains d6cec6a47dbdba128ae3d17cf4b6b0f33c728a22, separate rail
 ## Next checkpoint
 
 Complete pending browser runs, record new evidence only, resolve secure key access, run existing restore tooling in isolated PostgreSQL18.7, reconcile original balances/files, then close the partial UAT criteria before requesting release approval.
+
+## Checkpoint 35 — new targeted UI evidence
+Run 47531858948 job 145710605670 at e7ce98e1205de973aa348e10e3e3cb0f07de3b0a: SUCCESS. 4 additional technical PASS record(s), not completed UAT scenarios. Source evidence: commercial-uat/evidence/ui-run-47531858948.jsonl. No production or release changes. Real restore still blocked. Verdict remains NO-GO.
