@@ -1,0 +1,77 @@
+name: Isolated commercial UI acceptance
+on:
+  push:
+    branches: ['astra/commercial-uat-20261204']
+    paths:
+      - '.github/workflows/commercial-ui.yml'
+      - 'commercial-uat/browser.mjs'
+      - 'commercial-uat/browser-fixture.php'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: agent
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: uat_pneu_browser
+        ports: ['55433:5432']
+        options: >-
+          --health-cmd "pg_isready -U agent -d uat_pneu_browser"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      APP_ENV: testing
+      APP_URL: http://127.0.0.1:3311
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 55433
+      DB_DATABASE: uat_pneu_browser
+      DB_USERNAME: agent
+      DB_PASSWORD: ''
+      MAIL_MAILER: array
+      QUEUE_CONNECTION: sync
+      CACHE_STORE: array
+      SESSION_DRIVER: file
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, pgsql, intl, zip, gd, bcmath
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: npm ci && npm run build
+      - name: Prepare isolated browser and fixtures
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan filament:assets
+          npm install --prefix "$RUNNER_TEMP/uat-browser" --no-package-lock playwright@1.62.1
+          "$RUNNER_TEMP/uat-browser/node_modules/.bin/playwright" install --with-deps chromium
+          mkdir -p "$RUNNER_TEMP/uat-artifacts"
+          UAT_CREDENTIAL_FILE="$RUNNER_TEMP/uat-credentials.json" php commercial-uat/browser-fixture.php
+      - name: UI only; no scheduler or external services
+        run: |
+          php artisan serve --host=127.0.0.1 --port=3311 > "$RUNNER_TEMP/uat-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          for attempt in $(seq 1 30); do curl -fsS http://127.0.0.1:3311/admin/login > /dev/null && break || sleep 1; done
+          export NODE_PATH="$RUNNER_TEMP/uat-browser/node_modules"
+          export UAT_CREDENTIAL_FILE="$RUNNER_TEMP/uat-credentials.json"
+          export UAT_ARTIFACT_DIR="$RUNNER_TEMP/uat-artifacts"
+          node commercial-uat/browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pneu-commercial-ui
+          path: ${{ runner.temp }}/uat-artifacts/
+          retention-days: 7
