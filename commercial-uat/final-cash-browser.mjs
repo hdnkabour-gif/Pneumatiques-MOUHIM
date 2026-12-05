@@ -11,6 +11,15 @@ try{
  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  await page.goto('http://127.0.0.1:3311/admin/login');await page.locator('input[type=email]').fill(users.manager.email);await page.locator('input[type=password]').fill(users.manager.password);await page.locator('button[type=submit]').click();await page.locator('input[type=password]').waitFor({state:'detached'});
  await page.goto('http://127.0.0.1:3311/locale/fr');
+ const submitModal=async()=>{
+   const candidates=await page.locator('button:visible').evaluateAll(buttons=>buttons.map((b,i)=>({i,label:(b.innerText||'').trim(),type:b.getAttribute('type'),wire:b.getAttribute('wire:click'),form:b.getAttribute('form'),modal:!!b.closest('[role=dialog],.fi-modal,.fi-modal-window'),className:b.className})));
+   console.log('MODAL_BUTTONS',JSON.stringify(candidates.filter(b=>b.modal||b.wire?.includes('callMountedAction')||b.type==='submit')));
+   const exact=candidates.filter(b=>b.modal&&(b.type==='submit'||b.wire?.includes('callMountedAction')||b.form));
+   const fallback=candidates.filter(b=>b.modal&&/^(Confirmer|Valider|Soumettre|Envoyer|Enregistrer|Submit|Recompter la caisse|Justifier et ajuster l’écart)$/i.test(b.label));
+   const eligible=exact.length===1?exact:fallback;
+   assert.equal(eligible.length,1,'Unique modal confirmation button');
+   await page.locator('button:visible').nth(eligible[0].i).click();
+ };
  const response=await page.goto('http://127.0.0.1:3311/admin/cash-desk');assert.equal(response.status(),200);
  await page.getByText('Caisse continue',{exact:true}).waitFor();
  await page.getByText(/Le registre a changé ou le comptage est ancien/).waitFor();
@@ -18,11 +27,11 @@ try{
  await page.getByRole('button',{name:'Recompter la caisse',exact:true}).click();
  await page.getByLabel('Montant compté',{exact:false}).fill('140');
  await page.getByLabel('Motif',{exact:false}).fill('TEST nouveau comptage');
- await page.locator('.fi-modal:visible button[type=submit]').click();
+ await submitModal();
  await page.getByRole('button',{name:'Justifier et ajuster l’écart',exact:true}).waitFor();
  await page.getByRole('button',{name:'Justifier et ajuster l’écart',exact:true}).click();
  await page.getByLabel('Motif',{exact:false}).fill('TEST validation du manque');
- await page.locator('.fi-modal:visible button[type=submit]').click();
+ await submitModal();
  await page.getByText('Écart ajusté et tracé',{exact:false}).waitFor();
  await page.screenshot({path:dir+'/cash-recount-fr390.png',fullPage:true});
  await page.reload();await page.getByText('Écart ajusté et tracé',{exact:false}).waitFor();
