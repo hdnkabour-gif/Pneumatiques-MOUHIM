@@ -68,7 +68,7 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/uat-browser/node_modules"
           export UAT_CREDENTIAL_FILE="$RUNNER_TEMP/uat-credentials.json"
           export UAT_ARTIFACT_DIR="$RUNNER_TEMP/uat-artifacts"
-          node commercial-uat/browser.mjs
+          node commercial-uat/browser.mjs || { sed -n 's/^.*ERROR: \(.*\) {.*$/\1/p' storage/logs/laravel.log | head -3; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
