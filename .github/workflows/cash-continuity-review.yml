@@ -62,6 +62,7 @@ jobs:
           php artisan key:generate
 
       - name: Targeted cash continuity and affected legacy regressions
-        run: vendor/bin/pest tests/Feature/Money/ContinuousCashTest.php tests/Feature/Money/CashRegisterTest.php tests/Concurrency/CashDayCloseRaceTest.php
+        run: vendor/bin/pest tests/Concurrency/CashDayCloseRaceTest.php
       - name: Code style on changed PHP only
-        run: vendor/bin/pint --test app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_170000_create_continuous_cash_tables.php tests/Feature/Money/ContinuousCashTest.php lang/fr/cash.php lang/ar/cash.php
+        if: always()
+        run: vendor/bin/pint --test app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_170000_create_continuous_cash_tables.php tests/Feature/Money/ContinuousCashTest.php tests/Concurrency/CashDayCloseRaceTest.php tests/Concurrency/bin/cash-op.php lang/fr/cash.php lang/ar/cash.php

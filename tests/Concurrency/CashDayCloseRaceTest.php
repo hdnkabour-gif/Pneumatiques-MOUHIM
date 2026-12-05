@@ -11,6 +11,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\Money\CashRegister;
+use App\Services\Money\ContinuousCash;
 use App\Services\Stock\StockService;
 use Illuminate\Support\Facades\DB;
 
@@ -260,4 +261,47 @@ it('a cash receipt and a cash refund on the same open invoice, with NO cash-day 
     expect(CashDay::query()->count())->toBe(1);
     $s = app(CashRegister::class)->summary(site('M01'));
     expect($s['cash_in'])->toBe(3000)->and($s['refunds'])->toBe($invoice->total_ttc_cents);
+});
+
+it('continuous count waits for cash already in flight and subsequent receipts remain available', function () {
+    $continuous = app(ContinuousCash::class);
+    $continuous->configure(site('M01'), 'weekly', owner());
+    $continuous->initialize(site('M01'), 20000, 'TEST initial opening', $this->manager);
+    $debtor = ($this->debtor)();
+    [$pdo, $pid] = cashBarrier("SELECT id FROM customers WHERE id = {$debtor->id} FOR UPDATE");
+    $receipt = cashOp('receipt', $debtor->id, site('M01')->id, $this->seller->id, 3000);
+    cashWaitBehind($pid, 1);
+    $count = cashOp('count', site('M01')->id, $this->manager->id, 23000);
+    cashWaitBehind($pid, 2, [$count]);
+    $pdo->exec('COMMIT');
+    expect(cashResult($receipt)['result'])->toBe('POSTED')
+        ->and(cashResult($count)['result'])->toBe('POSTED');
+    $last = $continuous->review(site('M01'), app(CashRegister::class)->today())['last'];
+    expect((int) $last->expected_cents)->toBe(23000)->and((int) $last->difference_cents)->toBe(0);
+    $late = cashOp('receipt', $debtor->id, site('M01')->id, $this->seller->id, 2000);
+    expect(cashResult($late)['result'])->toBe('POSTED')
+        ->and(app(CashRegister::class)->summary(site('M01'))['expected'])->toBe(25000)
+        ->and(app(CashRegister::class)->day(site('M01'))->isClosed())->toBeFalse();
+    expect((int) $continuous->review(site('M01'), app(CashRegister::class)->today())['last']->expected_cents)->toBe(23000);
+});
+
+it('continuous count and two later cash writers do not block business or rewrite the snapshot', function () {
+    $continuous = app(ContinuousCash::class);
+    $continuous->configure(site('M01'), 'manual', owner());
+    $continuous->initialize(site('M01'), 20000, 'TEST initial opening', $this->manager);
+    $debtor = ($this->debtor)();
+    $dayId = app(CashRegister::class)->day(site('M01'))->id;
+    [$pdo, $pid] = cashBarrier("SELECT id FROM cash_days WHERE id = {$dayId} FOR UPDATE");
+    $count = cashOp('count', site('M01')->id, $this->manager->id, 20000);
+    cashWaitBehind($pid, 1);
+    $receipt = cashOp('receipt', $debtor->id, site('M01')->id, $this->seller->id, 2000);
+    $expense = cashOp('expense', site('M01')->id, $this->seller->id, 700);
+    cashWaitBehind($pid, 3, [$receipt, $expense]);
+    $pdo->exec('COMMIT');
+    expect(cashResult($count)['result'])->toBe('POSTED')
+        ->and(cashResult($receipt)['result'])->toBe('POSTED')
+        ->and(cashResult($expense)['result'])->toBe('POSTED');
+    $last = $continuous->review(site('M01'), app(CashRegister::class)->today())['last'];
+    expect((int) $last->expected_cents)->toBe(20000)
+        ->and(app(CashRegister::class)->summary(site('M01'))['expected'])->toBe(21300);
 });

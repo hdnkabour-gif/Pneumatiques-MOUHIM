@@ -56,7 +56,7 @@ return new class extends Migration
         DB::statement('ALTER TABLE cash_continuity_counts ADD CHECK (counted_cents BETWEEN 0 AND 10000000000 AND ((expected_cents IS NULL AND difference_cents IS NULL) OR (expected_cents IS NOT NULL AND difference_cents IS NOT NULL AND difference_cents = counted_cents - expected_cents)))');
         DB::statement("ALTER TABLE cash_continuity_adjustments ADD CHECK (signed_cents BETWEEN -10000000000 AND 10000000000 AND ((kind='deposit' AND signed_cents>0 AND count_id IS NULL) OR (kind='withdrawal' AND signed_cents<0 AND count_id IS NULL) OR (kind='variance' AND signed_cents<>0 AND count_id IS NOT NULL)))");
         DB::unprepared(<<<'SQL'
-            CREATE FUNCTION cash_continuity_append_only() RETURNS trigger AS $$
+            CREATE OR REPLACE FUNCTION cash_continuity_append_only() RETURNS trigger AS $$
             BEGIN
                 RAISE EXCEPTION 'cash continuity records are append-only';
             END;

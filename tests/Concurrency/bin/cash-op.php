@@ -18,6 +18,7 @@ use App\Models\Sale;
 use App\Models\Site;
 use App\Models\User;
 use App\Services\Money\CashRegister;
+use App\Services\Money\ContinuousCash;
 use Illuminate\Contracts\Console\Kernel;
 
 $op = $argv[1];
@@ -30,6 +31,7 @@ $app->make(Kernel::class)->bootstrap();
 try {
     $cash = app(CashRegister::class);
     $out = match ($op) {
+        'count' => ['counted' => app(ContinuousCash::class)->count(Site::query()->findOrFail((int) $args[0]), (int) $args[2], 'TEST', User::query()->findOrFail((int) $args[1])) ?? true],
         'close' => ['day' => $cash->close(Site::query()->findOrFail((int) $args[0]), (int) $args[2], 'TEST', User::query()->findOrFail((int) $args[1]))->id],
         'receipt' => ['payment' => app(CustomerAccountActions::class)->receive(Customer::query()->findOrFail((int) $args[0]), Site::query()->findOrFail((int) $args[1]),
             ['method' => 'cash', 'amount_cents' => (int) $args[3]], User::query()->findOrFail((int) $args[2]))->id],
