@@ -125,3 +125,34 @@ it('records an actual count with unknown balance without inventing an expected a
     ($this->sell)();
     expect($this->cash->summary(site('M01')))->toMatchArray(['opening_known' => false, 'expected' => 100000]);
 });
+
+it('AUDIT final cash constraints reject invalid direct writes and preserve valid rows', function () {
+    $siteId = site('M01')->id;
+    $date = $this->cash->today()->toDateString();
+    $base = ['site_id' => $siteId, 'business_date' => $date, 'user_id' => $this->manager->id, 'created_at' => now()];
+    $this->continuous->configure(site('M01'), 'weekly', $this->owner);
+    $this->continuous->initialize(site('M01'), 20000, 'TEST initial', $this->manager);
+    $this->continuous->count(site('M01'), 20000, null, $this->manager);
+    $count = DB::table('cash_continuity_counts')->first();
+    $invalid = [
+        ['cash_continuity_policies', $base + ['cadence' => 'invalid']],
+        ['cash_continuity_openings', array_replace($base, ['site_id' => site('M02')->id, 'amount_cents' => -1, 'reason' => 'TEST'])],
+        ['cash_continuity_counts', array_replace($base, ['site_id' => site('M02')->id, 'expected_cents' => 100, 'counted_cents' => 90, 'difference_cents' => 10])],
+        ['cash_continuity_counts', array_replace($base, ['site_id' => site('M02')->id, 'expected_cents' => null, 'counted_cents' => 90, 'difference_cents' => 0])],
+        ['cash_continuity_counts', array_replace($base, ['site_id' => site('M02')->id, 'expected_cents' => 0, 'counted_cents' => -1, 'difference_cents' => -1])],
+        ['cash_continuity_adjustments', $base + ['id' => (string) Str::uuid(), 'kind' => 'deposit', 'signed_cents' => -100, 'reason' => 'TEST']],
+        ['cash_continuity_adjustments', $base + ['id' => (string) Str::uuid(), 'kind' => 'withdrawal', 'signed_cents' => 100, 'reason' => 'TEST']],
+        ['cash_continuity_adjustments', $base + ['id' => (string) Str::uuid(), 'kind' => 'variance', 'signed_cents' => 100, 'reason' => 'TEST']],
+        ['cash_continuity_adjustments', $base + ['id' => (string) Str::uuid(), 'kind' => 'deposit', 'signed_cents' => 10000000001, 'reason' => 'TEST']],
+    ];
+    foreach ($invalid as [$table, $row]) {
+        expect(fn () => DB::transaction(fn () => DB::table($table)->insert($row)))->toThrow(\Illuminate\Database\QueryException::class);
+    }
+    foreach (['cash_continuity_openings', 'cash_continuity_counts', 'cash_continuity_policies'] as $table) {
+        expect(fn () => DB::transaction(fn () => DB::table($table)->delete()))->toThrow(\Illuminate\Database\QueryException::class, 'append-only');
+        expect(fn () => DB::transaction(fn () => DB::statement("TRUNCATE TABLE {$table} CASCADE")))->toThrow(\Illuminate\Database\QueryException::class, 'append-only');
+    }
+    expect(DB::table('cash_continuity_counts')->count())->toBe(1);
+    expect((int) $count->counted_cents)->toBe(20000);
+    expect($this->cash->summary(site('M01'))['expected'])->toBe(20000);
+});
