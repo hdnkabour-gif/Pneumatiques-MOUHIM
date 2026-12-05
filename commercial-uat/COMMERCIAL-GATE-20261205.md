@@ -7,7 +7,7 @@ Application base: 641dcf177b558b6af6417469a992cbb9daa64323. Only synthetic UAT h
 | ID | السيناريو | المتطلبات | الخطوات | المتوقع | الخطورة | الحالة | الدليل |
 |---|---|---|---|---|---|---|---|
 | PM-UAT-01 | الدخول والأدوار | حسابات TEST manager/vendeur/atelier | ادخل بكل دور؛ حاول رابط الإدارة مباشرة | الوظائف المصرح بها فقط؛ API ترفض غير المصرح | P0 | PASS | PN01 Actions and seller browser 403; exact-base CI all five roles login, direct management restrictions and role permissions; run 46764186046 |
-| PM-UAT-02 | مخزون البداية | منتج جديد 10 وحدات | سجل رصيداً ابتدائياً وتحقق من الفرع والكمية | 10 وحدات، أثر تدقيق، دون حركة بيع | P1 | PARTIAL | PN02 كمية 10 مثبتة؛ مراجعة أثر التدقيق باقية |
+| PM-UAT-02 | مخزون البداية | منتج جديد 10 وحدات | سجل رصيداً ابتدائياً وتحقق من الفرع والكمية | 10 وحدات، أثر تدقيق، دون حركة بيع | P1 | PARTIAL | PN02 كمية10 مثبتة لكن fixture PurchaseReceipt لا OpeningStock؛ يلزم اختبار الرصيد الافتتاحي الصحيح |
 | PM-UAT-03 | بيع نقدي | 10 وحدات بسعر 500، صندوق مفتوح | بع وحدتين، اقبض 1000، راجع الفاتورة | رصيد 8؛ قبض 1000 مرة واحدة؛ الفاتورة متسقة | P0 | PASS | PN03 بيع 2×500، قبض1000، مخزون8 |
 | PM-UAT-04 | بيع آجل | عميل وهمي بسقف ائتمان معتمد | بع 1000 دون قبض | دين 1000؛ لا زيادة نقدية؛ مخزون ينقص | P0 | PASS | PN04 دين1000 دون قبض |
 | PM-UAT-05 | قبض جزئي | دين 1000 من PM04 | اقبض 300 ثم 700؛ افحص كشف الحساب | دين 700 ثم صفر، قبض 1000 إجمالاً | P0 | PASS | PN05 قبض300 ثم700، الدين700 ثم0 |
@@ -25,7 +25,7 @@ Application base: 641dcf177b558b6af6417469a992cbb9daa64323. Only synthetic UAT h
 | PM-UAT-17 | أول ترقيم فاتورة | شركة TEST جديدة، رقم متفق عليه | حاول إصدار قبل الموافقة ثم بعد موافقة تجريبية؛ جلستان | منع قبل الاعتماد؛ أرقام فريدة دون تصادم؛ لا ترقيم CLIENT | P0 | PASS | PN17 منع قبل الموافقة، إصدار بعدها، رقمان متزامنان فريدان |
 | PM-UAT-18 | الفاتورة والطباعة | فاتورة وهمية مختلطة سلع/خدمة | راجع الاسم، الكمية، HT/TVA/TTC، PDF/طباعة | مطابقة الحسابات والتقريب والترقيم؛ متطلبات محاسب معلقة | P1 | PARTIAL | PN18 PDF صالح؛ مراجعة الطباعة والضرائب والتقريب باقية |
 | PM-UAT-19 | وثائق خاصة | وصل/ملف اصطناعي | افتح بالدور المصرح ثم دون جلسة وبدور آخر | وصول مصرح فقط؛ لا رابط عام؛ دليل منقح | P0 | PASS | PN19 guest302/storekeeper403/seller200؛ no-store وغير عام |
-| PM-UAT-20 | تصدير ومطابقة | بيع/قبض/إرجاع ومخزون TEST | صدّر إن وجدت الوظيفة وقارن التقارير بالسجل | الأرقام تتطابق؛ الصلاحية محترمة؛ VERIFY صيغة التصدير | P1 | PARTIAL | PN20 XLSX مطابق للبيع والقبض؛ صلاحيات التصدير باقية |
+| PM-UAT-20 | تصدير ومطابقة | بيع/قبض/إرجاع ومخزون TEST | صدّر إن وجدت الوظيفة وقارن التقارير بالسجل | الأرقام تتطابق؛ الصلاحية محترمة؛ VERIFY صيغة التصدير | P1 | PASS | PN20 XLSX matched sales 4540/receipts 3740 MAD; exact-base AccountingExportTest validates VAT, worksheet totals and manager HTTP403 (owner only), CI 46764186046 |
 | PM-UAT-21 | استرجاع أرشيف | أرشيف مشفر خارجي حديث من بيئة مصرح بها | Astra يسترجع إلى هدف معزول ويطابق أرصدة/ملفات | DB+ملفات سليمة؛ تطابق أرصدة؛ إثبات decrypt وrestore؛ ليس مجرد R2 read | P0 | BLOCKED | الأرشيف موجود ومتحقق البصمة؛ المفتاح الأصلي غير متاح بقناة آمنة |
 | PM-UAT-22 | تجربة واجهة | PC + هاتف، FR/AR حسب المتاح | تنقل/بحث منتج/سلة/فاتورة، تحقق RTL ورسائل خطأ | لا تداخل أو اختفاء إجراءات أساسية؛ VERIFY اللغات | P2 | PARTIAL | UI smoke FR1440/FR390/AR390 PASS؛ دورة السلة والفاتورة غير مكتملة |
 
@@ -46,3 +46,7 @@ Run 47531858948 job 145710605670 at e7ce98e1205de973aa348e10e3e3cb0f07de3b0a: SU
 
 ## Reconciled existing evidence — checkpoint 40
 Exact original CI run [46764186046](https://github.com/hdnkabour-gif/Pneumatiques-MOUHIM/actions/runs/46764186046) at 641dcf177b558b6af6417469a992cbb9daa64323, job 143060362862, SUCCESS, inspected test source and named passing log records; no tests repeated. Promoted PM-UAT-01, PM-UAT-12, PM-UAT-15 based on combined already-executed UAT and exact-base CI. This is evidence reconciliation, not new execution. Remaining items not promoted. Commercial verdict remains NO-GO.
+
+## Independent audit checkpoint 46 — 2026-12-05
+PM02 fixture actually calls PurchaseReceipt, not OpeningStock; quantity 10 is proven but correct opening-stock movement/actor and no sale still need a targeted test. Candidate PNEU 0c55d01 encrypted restore + Pint SUCCESS run47547520547 (22 assertions); audit-only ab66f2e run47548760221 job145763328531 SUCCESS 24 assertions direct negative constraints, no application code difference. Prior 9 feature and 10 concurrency results retained at respective heads. New cash policy not merged or deployed.
+Owner's established clean-start policy: no required migration of trial data; original archive restore remains untested, not falsely passed. New final CLIENT configured encrypted offsite backup/isolated restore required before real data. No production/merge/deploy. NO-GO.
