@@ -13,7 +13,7 @@ try{
   await page.setViewportSize({width,height:900});await page.goto('http://127.0.0.1:3311/locale/'+lang);await page.goto('http://127.0.0.1:3311/admin/vente');
   await page.locator('input[wire\\:model\\.live\\.debounce\\.300ms="search"]').fill('2055516');
   const item=page.locator('button[wire\\:click="addProduct('+users.productId+')"]').first();await item.waitFor();await item.click();
-  const amount=page.locator('input[wire\\:model\\.blur="payments.0.amount"]');await amount.waitFor();await page.waitForFunction(()=>document.querySelector('input[wire\\\\:model\\\\.blur="payments.0.amount"]')?.value==='500.00');
+  const amount=page.locator('input[wire\\:model\\.blur="payments.0.amount"]');await amount.waitFor();await page.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(x=>x.getAttribute('wire:model.blur')==='payments.0.amount'&&x.value==='500.00'));
   const confirm=page.locator('button[wire\\:click="confirm"]');await confirm.click();await page.locator('.pm-good').waitFor({timeout:30000});
   const pdf=page.locator('.pm-good a').first();const href=await pdf.getAttribute('href');const res=await page.request.get(new URL(href,page.url()).href);assert.equal(res.status(),200);assert.ok((res.headers()['content-type']||'').includes('application/pdf'));assert.equal((await res.body()).subarray(0,4).toString(),'%PDF');
   const layout=await page.evaluate(()=>({width:innerWidth,scroll:document.documentElement.scrollWidth,dir:document.documentElement.dir}));assert.ok(layout.scroll<=width+1,JSON.stringify(layout));assert.equal(layout.dir,lang==='ar'?'rtl':'ltr');
