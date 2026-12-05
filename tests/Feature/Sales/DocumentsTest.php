@@ -256,3 +256,28 @@ it('AUDIT PM09 preserves exact refund audit actor, source invoice and cash ledge
         ->and(($this->level)()->quantity)->toBe(9)
         ->and(app(\App\Services\Money\CashRegister::class)->summary(site('M01')))->toMatchArray(['cash_in' => 160000, 'refunds' => 80000, 'expected' => 80000]);
 });
+
+it('BOUNDARY PM10 credit return approval preserves original receipt and reconciles outstanding debt', function () {
+    $customer = Customer::factory()->company()->create();
+    $invoice = ($this->confirm)(($this->draft)([['product_id' => $this->tyre->id, 'quantity' => 2]], ['customer_id' => $customer->id]), [['method' => 'cash', 'amount_cents' => 30000]]);
+    expect($customer->fresh()->outstandingCents())->toBe(110000);
+    $owner = owner();
+    $request = app(CreateCreditNoteAction::class)->request($invoice, [$invoice->lines->first()->id => ['quantity' => 1, 'restock' => true]], RefundMethod::Account, 'TEST account credit', $this->seller);
+    expect($request)->toBeInstanceOf(ApprovalRequest::class);
+    expect($customer->fresh()->outstandingCents())->toBe(110000);
+    expect(($this->level)()->quantity)->toBe(8);
+    app(ApprovalService::class)->decide($request, $owner, true);
+    $note = Sale::query()->where('kind', 'credit_note')->sole();
+    $audit = \App\Models\Activity::query()->where('event', 'credit_note')->where('subject_id', $note->id)->sole();
+    expect($note->original_sale_id)->toBe($invoice->id)
+        ->and($note->total_ttc_cents)->toBe(70000)
+        ->and($invoice->fresh()->total_ttc_cents)->toBe(140000)
+        ->and($customer->fresh()->outstandingCents())->toBe(40000)
+        ->and(($this->level)()->quantity)->toBe(9)
+        ->and($invoice->payments()->count())->toBe(1)
+        ->and((int) $invoice->payments()->sum('amount_cents'))->toBe(30000)
+        ->and((int) $audit->causer_id)->toBe((int) $owner->id)
+        ->and($audit->properties->get('requested_by'))->toBe($this->seller->id)
+        ->and($audit->properties->get('refund'))->toBe(RefundMethod::Account->value)
+        ->and(app(\App\Services\Money\CashRegister::class)->summary(site('M01')))->toMatchArray(['cash_in' => 30000, 'refunds' => 0, 'expected' => 30000]);
+});

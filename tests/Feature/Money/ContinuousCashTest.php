@@ -156,3 +156,30 @@ it('AUDIT final cash constraints reject invalid direct writes and preserve valid
     expect((int) $count->counted_cents)->toBe(20000);
     expect($this->cash->summary(site('M01'))['expected'])->toBe(20000);
 });
+
+it('BOUNDARY count discrepancy cannot be adjusted after new sale but commerce remains open', function () {
+    $site = site('M01');
+    $this->continuous->configure($site, 'manual', $this->owner);
+    $this->continuous->initialize($site, 20000, 'TEST opening', $this->manager);
+    $this->continuous->count($site, 19000, 'TEST shortage', $this->manager);
+    $count = $this->continuous->review($site, $this->cash->today())['last'];
+    ($this->sell)();
+    expect($this->cash->summary($site)['expected'])->toBe(70000);
+    expect(fn () => $this->continuous->adjust($site, (string) Str::uuid(), 'variance', -1000, 'TEST shortage correction', (int) $count->id, $this->manager))->toThrow(BusinessRuleException::class);
+    expect(fn () => $this->continuous->count($site, 69000, 'TEST recount', $this->manager))->toThrow(BusinessRuleException::class);
+    expect(DB::table('cash_continuity_adjustments')->count())->toBe(0);
+    expect($this->cash->day($site)->isClosed())->toBeFalse();
+    ($this->sell)();
+    expect($this->cash->summary($site)['expected'])->toBe(120000);
+    $this->travelTo($this->cash->today()->addDay()->addHours(12));
+    try {
+        $this->continuous->count($site, 119000, 'TEST next-day recount', $this->manager);
+        $new = $this->continuous->review($site, $this->cash->today())['last'];
+        $this->continuous->adjust($site, (string) Str::uuid(), 'variance', -1000, 'TEST approved shortage', (int) $new->id, $this->manager);
+        expect($this->cash->summary($site)['expected'])->toBe(119000);
+        expect(DB::table('cash_continuity_counts')->count())->toBe(2);
+        expect(DB::table('cash_continuity_adjustments')->count())->toBe(1);
+    } finally {
+        $this->travelBack();
+    }
+});

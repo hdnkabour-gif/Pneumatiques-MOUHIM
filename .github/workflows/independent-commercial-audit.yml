@@ -1,10 +1,11 @@
-name: Independent PNEU refund audit
+name: PNEU financial boundary audit
 
 on:
   push:
     branches: ['astra/independent-commercial-audit-20261205']
     paths:
       - 'tests/Feature/Sales/DocumentsTest.php'
+      - 'tests/Feature/Money/ContinuousCashTest.php'
 
 jobs:
   pest:
@@ -63,5 +64,5 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
-      - name: Refund accounting audit
-        run: vendor/bin/pest tests/Feature/Sales/DocumentsTest.php --filter='AUDIT PM09'
+      - name: New financial boundaries only
+        run: vendor/bin/pest tests/Feature/Sales/DocumentsTest.php tests/Feature/Money/ContinuousCashTest.php --filter='BOUNDARY'
