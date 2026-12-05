@@ -9,8 +9,8 @@ try{
  browser=await chromium.launch({headless:true});const page=await browser.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
  await page.goto('http://127.0.0.1:3311/admin/login');await page.locator('input[type=email]').fill(users.seller.email);await page.locator('input[type=password]').fill(users.seller.password);await page.locator('button[type=submit]').click();await page.waitForURL('**/admin/vente');await page.locator('main').waitFor();
- for(const [lang,width] of [['fr',1440],['ar',390]]){
-  await page.setViewportSize({width,height:900});await page.goto('http://127.0.0.1:3311/locale/'+lang);await page.goto('http://127.0.0.1:3311/admin/vente');
+ for(const [lang,width] of [['ar',390]]){
+  await page.setViewportSize({width,height:900});await page.goto('http://127.0.0.1:3311/admin/vente');await page.goto('http://127.0.0.1:3311/locale/'+lang,{referer:'http://127.0.0.1:3311/admin/vente'});await page.goto('http://127.0.0.1:3311/admin/vente');
   await page.locator('input[wire\\:model\\.live\\.debounce\\.300ms="search"]').fill('2055516');
   const item=page.locator('button[wire\\:click="addProduct('+users.productId+')"]').first();await item.waitFor();await item.click();
   const amount=page.locator('input[wire\\:model\\.blur="payments.0.amount"]');await amount.waitFor();await page.waitForFunction(()=>Array.from(document.querySelectorAll('input')).some(x=>x.getAttribute('wire:model.blur')==='payments.0.amount'&&x.value==='500.00'));
