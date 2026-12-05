@@ -65,4 +65,4 @@ jobs:
           php artisan key:generate
 
       - name: New financial boundaries only
-        run: vendor/bin/pest tests/Feature/Sales/DocumentsTest.php tests/Feature/Money/ContinuousCashTest.php --filter='BOUNDARY'
+        run: vendor/bin/pest tests/Feature/Sales/DocumentsTest.php tests/Feature/Money/ContinuousCashTest.php --filter='BOUNDARY PM10'

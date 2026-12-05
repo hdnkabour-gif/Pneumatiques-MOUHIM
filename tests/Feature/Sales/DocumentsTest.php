@@ -275,7 +275,7 @@ it('BOUNDARY PM10 credit return approval preserves original receipt and reconcil
         ->and($customer->fresh()->outstandingCents())->toBe(40000)
         ->and(($this->level)()->quantity)->toBe(9)
         ->and($invoice->payments()->count())->toBe(1)
-        ->and((int) $invoice->payments()->sum('amount_cents'))->toBe(30000)
+        ->and((int) $invoice->payments()->sum('payment_allocations.amount_cents'))->toBe(30000)
         ->and((int) $audit->causer_id)->toBe((int) $owner->id)
         ->and($audit->properties->get('requested_by'))->toBe($this->seller->id)
         ->and($audit->properties->get('refund'))->toBe(RefundMethod::Account->value)
