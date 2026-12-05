@@ -233,3 +233,26 @@ it('puts a returned new tyre back with its original DOT (audit)', function () {
     expect($lots->sum('quantity'))->toBe(2)
         ->and($lots->every(fn ($l) => $l->dot_week === 12 && $l->dot_year === 2024))->toBeTrue();
 });
+
+it('AUDIT PM09 preserves exact refund audit actor, source invoice and cash ledger', function () {
+    $customer = Customer::factory()->create();
+    $invoice = ($this->confirm)(($this->draft)([['product_id' => $this->tyre->id, 'quantity' => 2]], ['customer_id' => $customer->id]));
+    $line = $invoice->lines->firstOrFail();
+    $owner = owner();
+    $request = app(CreateCreditNoteAction::class)->request($invoice, [$line->id => ['quantity' => 1, 'restock' => true]], RefundMethod::Cash, 'TEST wrong size', $this->seller);
+    expect($request)->toBeInstanceOf(ApprovalRequest::class);
+    app(ApprovalService::class)->decide($request, $owner, true);
+    $note = Sale::query()->where('kind', 'credit_note')->sole();
+    $audit = \App\Models\Activity::query()->where('event', 'credit_note')->where('subject_id', $note->id)->sole();
+    expect((int) $audit->causer_id)->toBe((int) $owner->id)
+        ->and((int) $audit->site_id)->toBe((int) site('M01')->id)
+        ->and($audit->properties->get('requested_by'))->toBe($this->seller->id)
+        ->and($audit->properties->get('reason'))->toBe('TEST wrong size')
+        ->and($audit->properties->get('invoice'))->toBe($invoice->number)
+        ->and($audit->properties->get('total_ttc_cents'))->toBe(80000)
+        ->and($audit->properties->get('refund'))->toBe(RefundMethod::Cash->value)
+        ->and($note->original_sale_id)->toBe($invoice->id)
+        ->and($invoice->fresh()->total_ttc_cents)->toBe(160000)
+        ->and(($this->level)()->quantity)->toBe(9)
+        ->and(app(\App\Services\Money\CashRegister::class)->summary(site('M01')))->toMatchArray(['cash_in' => 160000, 'refunds' => 80000, 'expected' => 80000]);
+});

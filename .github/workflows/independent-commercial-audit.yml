@@ -1,4 +1,4 @@
-name: Independent PNEU opening-stock audit
+name: Independent PNEU refund audit
 
 on:
   push:
@@ -61,5 +61,5 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
-      - name: Opening stock evidence
-        run: vendor/bin/pest tests/Feature/Stock/StockServiceTest.php --filter='AUDIT PM02'
+      - name: Refund accounting audit
+        run: vendor/bin/pest tests/Feature/Sales/DocumentsTest.php --filter='AUDIT PM09'
