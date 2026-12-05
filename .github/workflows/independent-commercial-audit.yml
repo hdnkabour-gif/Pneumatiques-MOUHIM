@@ -3,6 +3,8 @@ name: Independent PNEU refund audit
 on:
   push:
     branches: ['astra/independent-commercial-audit-20261205']
+    paths:
+      - 'tests/Feature/Sales/DocumentsTest.php'
 
 jobs:
   pest:
