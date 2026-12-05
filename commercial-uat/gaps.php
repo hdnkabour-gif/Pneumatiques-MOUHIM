@@ -1,0 +1,29 @@
+<?php
+require __DIR__.'/../vendor/autoload.php';
+use App\Models\{User,Site,Customer,Product,StockLevel,Payment,Sale};
+use App\Enums\{RoleName,StockMovementType,Permission};
+use App\Actions\Sales\{SaveSaleDraftAction,ConfirmSaleAction};
+use App\Actions\Money\CustomerAccountActions;
+use App\Services\Stock\StockService;
+use App\Services\InvoiceNumberingApproval;
+use Illuminate\Support\Facades\Artisan;
+use App\Exceptions\BusinessRuleException;
+function check($condition,$message){if(!$condition)throw new RuntimeException($message);}
+check(getenv('DB_DATABASE')==='uat_pneu_commercial' && getenv('DB_HOST')==='127.0.0.1','Isolated DB required');
+$app=require __DIR__.'/../bootstrap/app.php';
+$storage=getenv('UAT_STORAGE_DIR');check(str_contains($storage,'/runtime/uat-'),'Isolated storage required');
+foreach(['app/private','app/public','app/documents','framework/cache/data','framework/sessions','framework/views','logs'] as $p)if(!is_dir($storage.'/'.$p))mkdir($storage.'/'.$p,0700,true);
+$app->useStoragePath($storage);
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+config(['database.default'=>'pgsql','mail.default'=>'array','queue.default'=>'sync','cache.default'=>'array','filesystems.default'=>'local','session.driver'=>'array']);
+$evidence=__DIR__.'/evidence/pneu-gaps-20261205.jsonl';
+function scenario($id,$fn){global $evidence;try{$result=['id'=>$id,'status'=>'PASS','scope'=>'Laravel actions + PostgreSQL','at'=>gmdate('c'),'evidence'=>$fn()];}catch(Throwable $e){$result=['id'=>$id,'status'=>'FAIL','scope'=>'Laravel actions + PostgreSQL','at'=>gmdate('c'),'error'=>$e->getMessage()];file_put_contents($evidence,json_encode($result)."\n",FILE_APPEND|LOCK_EX);echo json_encode($result)."\n";throw $e;}file_put_contents($evidence,json_encode($result)."\n",FILE_APPEND|LOCK_EX);echo json_encode($result)."\n";}
+
+$site=Site::where('code','M01')->firstOrFail();$seller=User::where('email','seller@commercial-uat.test')->firstOrFail();$owner=User::where('email','owner@commercial-uat.test')->firstOrFail();
+function race($sales,$seller){$start=microtime(true)+2;$processes=[];foreach($sales as $sale){$p=proc_open([PHP_BINARY,'-c',getenv('PHPRC'),__DIR__.'/confirm-child.php',(string)$sale->id,(string)$seller->id,(string)$start],[1=>['pipe','w'],2=>['pipe','w']],$pipes);$processes[]=[$p,$pipes];}$results=[];foreach($processes as [$p,$pipes]){$out=stream_get_contents($pipes[1]);$err=stream_get_contents($pipes[2]);$exit=proc_close($p);check($exit===0,'Child process failed');$results[]=json_decode($out,true,512,JSON_THROW_ON_ERROR);}return $results;}
+function draft($product,$customer,$site,$seller){return app(SaveSaleDraftAction::class)->execute(['site_id'=>$site->id,'customer_id'=>$customer->id,'lines'=>[['product_id'=>$product->id,'quantity'=>1]]],$seller);}
+
+
+scenario('PN-16-closed-cash-receipt',function()use($owner){$site=Site::where('code','M02')->firstOrFail();$seller=User::factory()->role(RoleName::Seller)->forSites($site)->create(['name'=>'TEST Closed Till Seller']);$c=Customer::factory()->create(['name'=>'TEST Closed Till Customer']);app(CustomerAccountActions::class)->addOpeningBalance($c,50000,date('Y-m-d'),'TEST debt',$owner);$register=app(App\Services\Money\CashRegister::class);if(!$register->day($site)->isClosed())$register->close($site,$register->summary($site)['expected'],'TEST explicit closed-day prerequisite',$owner);check($register->day($site)->isClosed(),'Fixture day not closed');$count=Payment::count();try{app(CustomerAccountActions::class)->receive($c,$site,['method'=>'cash','amount_cents'=>10000],$seller);throw new RuntimeException('Closed cash accepted receipt');}catch(BusinessRuleException $e){}check(Payment::count()===$count,'Payment created');check($c->fresh()->outstandingCents()===50000,'Debt changed');return ['sellerReceiptRejected'=>true,'paymentsUnchanged'=>true,'debtUnchangedCents'=>50000];});
+scenario('PN-17-concurrent-number-uniqueness',function()use($site,$seller){$p=Product::factory()->service()->create(['name'=>'TEST Concurrent Number Service','price_retail_cents'=>10000,'price_pro_cents'=>10000]);$sales=[];for($i=0;$i<2;$i++){$c=Customer::factory()->create(['name'=>'TEST Number '.$i,'credit_limit_cents'=>100000]);$sales[]=draft($p,$c,$site,$seller);}$results=race($sales,$seller);check(collect($results)->where('status','CONFIRMED')->count()===2,'Not both issued');$numbers=array_map(fn($s)=>$s->fresh()->number,$sales);check(count(array_unique($numbers))===2 && !in_array(null,$numbers,true),'Number collision');return ['concurrentInvoices'=>2,'uniqueNumbers'=>true];});
+scenario('PN-11-duplicate-full-return',function()use($site,$owner){$p=Product::factory()->create(['name'=>'TEST Duplicate Return Tyre','price_retail_cents'=>50000,'price_pro_cents'=>50000]);app(StockService::class)->receive($p,$site,1,30000,StockMovementType::PurchaseReceipt,$owner);$c=Customer::factory()->create(['name'=>'TEST Duplicate Return Customer']);$d=draft($p,$c,$site,$owner);$sale=app(ConfirmSaleAction::class)->execute($d,[['method'=>'cash','amount_cents'=>50000]],$owner);$line=$sale->lines()->firstOrFail();$action=app(App\Actions\Sales\CreateCreditNoteAction::class);$request=[$line->id=>['quantity'=>1,'restock'=>true]];$action->request($sale,$request,App\Enums\RefundMethod::Cash,'TEST full return',$owner);$count=Payment::count();$notes=Sale::count();$stock=app(StockService::class)->quantityAt($p,$site);try{$action->request($sale->fresh(),$request,App\Enums\RefundMethod::Cash,'TEST repeat',$owner);throw new RuntimeException('Duplicate return accepted');}catch(BusinessRuleException $e){}check(Payment::count()===$count && Sale::count()===$notes,'Financial rows changed');check(app(StockService::class)->quantityAt($p,$site)===$stock,'Stock changed');return ['duplicateRejected'=>true,'paymentsAndSalesUnchanged'=>true,'stockUnchanged'=>true];});

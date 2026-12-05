@@ -1,0 +1,4 @@
+{"id":"PN-16-closed-cash-receipt","status":"FAIL","scope":"Laravel actions + PostgreSQL","at":"2026-12-05T13:02:57+00:00","error":"Closed cash accepted receipt"}
+{"id":"PN-16-closed-cash-receipt","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-05T13:03:23+00:00","evidence":{"sellerReceiptRejected":true,"paymentsUnchanged":true,"debtUnchangedCents":50000}}
+{"id":"PN-17-concurrent-number-uniqueness","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-05T13:03:24+00:00","evidence":{"concurrentInvoices":2,"uniqueNumbers":true}}
+{"id":"PN-11-duplicate-full-return","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-05T13:03:26+00:00","evidence":{"duplicateRejected":true,"paymentsAndSalesUnchanged":true,"stockUnchanged":true}}

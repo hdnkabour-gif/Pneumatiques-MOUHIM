@@ -1,0 +1,2 @@
+Initial PN-16 failure was a fixture error: the retained closed cash day was 2026-12-04, while execution occurred on 2026-12-05. The fixture now explicitly closes the current synthetic cash day and asserts the prerequisite. All three new checks passed. No application code changed.
+PNEU browser run 47522776881 failed before browser launch: npm ci requires a lockfile absent from this repository. Harness changed to npm install --no-package-lock, matching existing unpinned package manifest; this is a reproducibility limitation, not a product test failure.
