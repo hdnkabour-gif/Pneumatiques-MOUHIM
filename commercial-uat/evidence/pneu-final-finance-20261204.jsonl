@@ -1,0 +1,2 @@
+{"id":"PN-06-exact-900-plus-200","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:51:25+00:00","evidence":{"limitCents":100000,"initialDebtCents":90000,"concurrentAttemptCents":[20000,20000],"approvalRequired":2,"finalDebtCents":90000,"stockUnchanged":true}}
+{"id":"PN-13-specific-used-tyre-sale","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:51:28+00:00","evidence":{"specificIdentityPreserved":true,"dotWeek":12,"dotYear":2025,"sold":true,"secondSaleBlocked":true}}

@@ -1,0 +1,1 @@
+{"id":"PN-07-concurrent-receipt-replay","status":"PASS","scope":"Laravel actions + PostgreSQL","at":"2026-12-04T18:49:34+00:00","evidence":{"concurrentRequests":2,"sameReceipt":true,"paymentRows":1,"debtBeforeCents":50000,"debtAfterCents":30000}}
