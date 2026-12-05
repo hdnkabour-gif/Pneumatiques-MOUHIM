@@ -65,4 +65,4 @@ jobs:
         run: vendor/bin/pest tests/Feature/Foundation/BackupRestoreBusinessDataTest.php --filter='restores continuous cash'
       - name: Code style on changed PHP only
         if: always()
-        run: vendor/bin/pint --test app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_170000_create_continuous_cash_tables.php tests/Feature/Money/ContinuousCashTest.php tests/Feature/Foundation/BackupRestoreBusinessDataTest.php tests/Concurrency/CashDayCloseRaceTest.php tests/Concurrency/bin/cash-op.php lang/fr/cash.php lang/ar/cash.php
+        run: vendor/bin/pint --test -v app/Services/Money/ContinuousCash.php app/Services/Money/CashRegister.php app/Filament/Pages/CashDesk.php database/migrations/2026_12_05_170000_create_continuous_cash_tables.php tests/Feature/Money/ContinuousCashTest.php tests/Feature/Foundation/BackupRestoreBusinessDataTest.php tests/Concurrency/CashDayCloseRaceTest.php tests/Concurrency/bin/cash-op.php lang/fr/cash.php lang/ar/cash.php

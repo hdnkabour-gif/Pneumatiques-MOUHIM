@@ -159,12 +159,12 @@ class CashDesk extends Page
                     ->default(fn () => $this->review()['cadence'])])
                 ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->configure($this->site(), $data['cadence'], auth()->user()), __('cash.saved'))),
             Action::make('initialOpening')->label(__('cash.continuity.initial'))->icon(Heroicon::OutlinedBanknotes)
-                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && ! $this->summary()['opening_known'] && ! $this->review()['counted_today'])
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->summary()['opening_known'] === false && $this->review()['counted_today'] === false)
                 ->modalDescription(__('cash.continuity.initial_hint'))
                 ->schema([Fields::money('amount', __('cash.float'))->required(), Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500)])
                 ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->initialize($this->site(), (int) $data['amount'], $data['reason'], auth()->user()), __('cash.saved'))),
             Action::make('physicalCount')->label(__('cash.continuity.count'))->icon(Heroicon::OutlinedCalculator)->color('success')
-                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && ! $this->review()['counted_today'])
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->review()['counted_today'] === false)
                 ->modalDescription(fn () => $this->summary()['opening_known'] ? __('cash.expected').' : '.$this->money($this->summary()['expected']) : __('cash.continuity.unknown'))
                 ->schema([Fields::money('counted', __('cash.counted'))->required(), Textarea::make('reason')->label(__('cash.notes'))->maxLength(500)])
                 ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->count($this->site(), (int) $data['counted'], $data['reason'] ?? null, auth()->user()), __('cash.saved'))),
@@ -176,7 +176,7 @@ class CashDesk extends Page
                     Fields::money('amount', __('money.amount'))->required(),
                     Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500),
                 ])
-                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], $data['kind'], $data['kind'] === 'withdrawal' ? - (int) $data['amount'] : (int) $data['amount'], $data['reason'], null, auth()->user()), __('cash.saved'))),
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], $data['kind'], $data['kind'] === 'withdrawal' ? 0 - (int) $data['amount'] : (int) $data['amount'], $data['reason'], null, auth()->user()), __('cash.saved'))),
             Action::make('settleVariance')->label(__('cash.continuity.settle'))->icon(Heroicon::OutlinedCalculator)
                 ->visible(function () {
                     if (! auth()->user()->can(Permission::CashClose->value) || ! $this->continuityEnabled()) {
@@ -184,7 +184,7 @@ class CashDesk extends Page
                     }
                     $r = $this->review();
 
-                    return $r['last'] && $r['last']->difference_cents !== null && (int) $r['last']->difference_cents !== 0 && ! $r['adjusted'];
+                    return $r['last'] && $r['last']->difference_cents !== null && (int) $r['last']->difference_cents !== 0 && $r['adjusted'] === false;
                 })
                 ->schema([
                     Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
