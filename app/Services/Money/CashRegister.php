@@ -64,7 +64,7 @@ class CashRegister
     }
 
     /** Today's cash-day row, created if missing, then locked (SHARE or FOR UPDATE) in this transaction. */
-    private function lockDay(int $siteId, string $date, bool $shared): CashDay
+    public function lockDay(int $siteId, string $date, bool $shared): CashDay
     {
         $query = fn () => CashDay::query()->where('site_id', $siteId)->where('business_date', $date);
         if (! $query()->exists()) {
@@ -80,6 +80,10 @@ class CashRegister
     public function summary(Site $site, ?CarbonImmutable $date = null): array
     {
         $date ??= $this->today();
+        $continuous = app(ContinuousCash::class);
+        if ($continuous->enabled($site->id, $date->toDateString())) {
+            return $continuous->summary($site, $date);
+        }
         [$from, $to] = [$date->startOfDay()->utc(), $date->endOfDay()->utc()];
         $payments = Payment::query()->where('site_id', $site->id)->whereBetween('received_at', [$from, $to])
             ->where('status', '!=', 'rejected')->get()->groupBy(fn ($p) => $p->method->value);
@@ -107,6 +111,9 @@ class CashRegister
             $day = $this->lockDay($site->id, $this->today()->toDateString(), shared: false);
             if ($day->isClosed()) {
                 throw BusinessRuleException::make('cash.errors.closed');
+            }
+            if (app(ContinuousCash::class)->enabled($site->id, $this->today()->toDateString())) {
+                throw BusinessRuleException::make('cash.errors.continuity_invalid');
             }
             $before = $day->opening_float_cents;
             $day->update(['opening_float_cents' => max(0, $cents)]);
@@ -158,6 +165,9 @@ class CashRegister
             $day = $this->lockDay($site->id, $this->today()->toDateString(), shared: false);
             if ($day->isClosed()) {
                 throw BusinessRuleException::make('cash.errors.closed');
+            }
+            if (app(ContinuousCash::class)->enabled($site->id, $this->today()->toDateString())) {
+                throw BusinessRuleException::make('cash.errors.continuity_invalid');
             }
             $expected = $this->summary($site)['expected'];
             $day->update(['expected_cents' => $expected, 'counted_cents' => $countedCents, 'difference_cents' => $countedCents - $expected,
