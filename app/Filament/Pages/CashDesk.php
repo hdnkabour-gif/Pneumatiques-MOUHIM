@@ -168,6 +168,17 @@ class CashDesk extends Page
                 ->modalDescription(fn () => $this->summary()['opening_known'] ? __('cash.expected').' : '.$this->money($this->summary()['expected']) : __('cash.continuity.unknown'))
                 ->schema([Fields::money('counted', __('cash.counted'))->required(), Textarea::make('reason')->label(__('cash.notes'))->maxLength(500)])
                 ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->count($this->site(), (int) $data['counted'], $data['reason'] ?? null, auth()->user()), __('cash.saved'))),
+            Action::make('physicalRecount')->label(__('cash.continuity.recount'))->icon(Heroicon::OutlinedCalculator)
+                ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->review()['counted_today'])
+                ->modalDescription(__('cash.continuity.recount_hint'))
+                ->schema([
+                    Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
+                    Hidden::make('supersedes_id')->default(fn () => $this->review()['last']?->id),
+                    Hidden::make('observed_revision')->default(fn () => $this->summary()['ledger_revision']),
+                    Fields::money('counted', __('cash.counted'))->required(),
+                    Textarea::make('reason')->label(__('sales.fields.reason'))->required()->minLength(3)->maxLength(500),
+                ])
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->recount($this->site(), (int) $data['counted'], $data['reason'], auth()->user(), (string) $data['observed_revision'], (int) $data['supersedes_id'], (string) $data['request_id']), __('cash.saved'))),
             Action::make('cashAdjustment')->label(__('cash.continuity.adjustments'))->icon(Heroicon::OutlinedArrowsRightLeft)
                 ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->summary()['opening_known'])
                 ->schema([
@@ -184,7 +195,7 @@ class CashDesk extends Page
                     }
                     $r = $this->review();
 
-                    return $r['last'] && $r['last']->difference_cents !== null && (int) $r['last']->difference_cents !== 0 && $r['adjusted'] === false;
+                    return $r['last'] && $r['last']->difference_cents !== null && (int) $r['last']->difference_cents !== 0 && $r['adjusted'] === false && ! $r['stale'];
                 })
                 ->schema([
                     Hidden::make('request_id')->default(fn () => (string) Str::uuid()),

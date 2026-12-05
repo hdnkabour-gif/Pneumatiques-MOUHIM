@@ -39,6 +39,8 @@ return [
         'initial_hint' => 'Indiquez le montant réellement présent au début de la journée. Le report calculé est automatique et ne constitue pas une recette.',
         'count' => 'Enregistrer le comptage physique',
         'last_count' => 'Dernier comptage',
+        'recount' => 'Recompter la caisse',
+        'recount_hint' => 'Le comptage précédent reste dans l’historique. Saisissez un nouveau montant physique et un motif.',
         'carried' => 'Solde reporté (calculé)',
         'provisional' => 'Mouvements nets — solde initial inconnu',
         'adjustments' => 'Mouvements hors recettes',
@@ -50,6 +52,7 @@ return [
     'errors' => [
         'continuity_invalid' => 'Opération de caisse continue invalide. Vérifiez le solde et le dernier comptage.',
         'continuity_duplicate' => 'Cette opération est déjà enregistrée.',
+        'continuity_stale' => 'Le registre a changé ou le comptage est ancien. Actualisez puis recomptez.',
         'closed' => 'La caisse du jour est clôturée : demandez au propriétaire de la rouvrir.',
         'documents_not_durable' => 'Le stockage des justificatifs n\'est pas encore sécurisé : la dépense peut être enregistrée sans photo. Prévenez le propriétaire.',
         'expense' => 'Indiquez le montant et pour quoi.',
