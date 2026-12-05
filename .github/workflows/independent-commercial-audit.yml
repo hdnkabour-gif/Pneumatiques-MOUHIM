@@ -1,4 +1,4 @@
-name: Independent PNEU constraint audit
+name: Independent PNEU opening-stock audit
 
 on:
   push:
@@ -61,5 +61,5 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
-      - name: Final schema negative tests
-        run: vendor/bin/pest tests/Feature/Money/ContinuousCashTest.php --filter='AUDIT final cash constraints'
+      - name: Opening stock evidence
+        run: vendor/bin/pest tests/Feature/Stock/StockServiceTest.php --filter='AUDIT PM02'

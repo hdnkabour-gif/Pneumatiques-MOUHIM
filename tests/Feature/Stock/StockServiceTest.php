@@ -103,3 +103,25 @@ it('protects stock levels against negative values at database level', function (
 
     DB::table('stock_levels')->update(['quantity' => -1]);
 })->throws(QueryException::class);
+
+it('AUDIT PM02 records genuine opening stock with actor and no sale or receipt', function () {
+    $p = Product::factory()->create();
+    $owner = owner();
+    $seller = userWithRole(\App\Enums\RoleName::Seller, 'M01');
+    $action = app(\App\Actions\Stock\ReceiveStockAction::class);
+    $sales = \App\Models\Sale::query()->count();
+    $payments = \App\Models\Payment::query()->count();
+    expect(fn () => $action->execute($p, site('M02'), 10, 30000, $seller, opening: true))->toThrow(BusinessRuleException::class);
+    $action->execute($p, site('M01'), 10, 30000, $owner, opening: true, reason: 'TEST initial physical stock');
+    $movement = StockMovement::query()->where('product_id', $p->id)->sole();
+    expect($movement->type)->toBe(StockMovementType::OpeningStock)
+        ->and($movement->quantity)->toBe(10)
+        ->and((int) $movement->site_id)->toBe((int) site('M01')->id)
+        ->and((int) $movement->user_id)->toBe((int) $owner->id)
+        ->and($movement->reason)->toBe('TEST initial physical stock')
+        ->and($movement->unit_cost_cents)->toBe(30000)
+        ->and($this->stock->quantityAt($p, site('M01')))->toBe(10)
+        ->and($this->stock->quantityAt($p, site('M02')))->toBe(0)
+        ->and(\App\Models\Sale::query()->count())->toBe($sales)
+        ->and(\App\Models\Payment::query()->count())->toBe($payments);
+});
