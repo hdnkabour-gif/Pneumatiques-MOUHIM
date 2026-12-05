@@ -52,6 +52,7 @@ jobs:
       - run: npm install --no-package-lock && npm run build
       - name: Prepare isolated browser and fixtures
         run: |
+          mkdir -p storage/framework/sessions storage/framework/views storage/framework/cache/data storage/logs
           cp .env.example .env
           php artisan key:generate
           php artisan filament:assets
