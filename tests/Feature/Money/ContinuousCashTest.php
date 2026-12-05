@@ -15,7 +15,6 @@ use App\Models\Product;
 use App\Services\Money\CashRegister;
 use App\Services\Money\ContinuousCash;
 use App\Services\Stock\StockService;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;

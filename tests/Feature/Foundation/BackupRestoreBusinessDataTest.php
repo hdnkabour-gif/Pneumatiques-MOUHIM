@@ -12,12 +12,17 @@ use App\Models\Customer;
 use App\Models\Product;
 use App\Models\Sale;
 use App\Services\InvoiceNumberingApproval;
+use App\Services\Money\CashRegister;
+use App\Services\Money\ContinuousCash;
 use App\Services\Stock\StockService;
 use App\Services\Stock\StockVerifier;
 use Database\Seeders\DatabaseSeeder;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Spatie\Permission\PermissionRegistrar;
 
 /*
@@ -178,4 +183,61 @@ it('backs up and restores a three-site business day figure for figure', function
     // The source database was never touched by the restore.
     useConnection('business_source');
     expect(databaseFingerprint('business_source'))->toBe($before);
+});
+
+it('restores continuous cash, private receipt and append-only count from an encrypted synthetic backup', function () {
+    useConnection('business_source');
+    test()->seed(DatabaseSeeder::class);
+    app(InvoiceNumberingApproval::class)->approve(null);
+    $owner = owner();
+    $manager = userWithRole(RoleName::SiteManager, 'M01');
+    $seller = userWithRole(RoleName::Seller, 'M01');
+    $cash = app(CashRegister::class);
+    $continuous = app(ContinuousCash::class);
+    $continuous->configure(site('M01'), 'monthly', $owner);
+    $continuous->initialize(site('M01'), 20000, 'TEST opening', $manager);
+    $product = Product::factory()->create(['price_retail_cents' => 50000]);
+    app(StockService::class)->receive($product, site('M01'), 5, 20000);
+    $draft = app(SaveSaleDraftAction::class)->execute(['site_id' => site('M01')->id, 'lines' => [['product_id' => $product->id, 'quantity' => 1]]], $seller);
+    app(ConfirmSaleAction::class)->execute($draft, [['method' => 'cash', 'amount_cents' => 50000]], $seller);
+    $folder = 'cash-continuity-test-'.uniqid();
+    $documents = storage_path('app/documents/'.$folder);
+    mkdir($documents.'/expenses', 0775, true);
+    file_put_contents($documents.'/expenses/receipt.jpg', 'SYNTHETIC RECEIPT');
+    try {
+        $expense = $cash->addExpense(site('M01'), ['category' => 'transport', 'amount_cents' => 5000,
+            'description' => 'TEST receipt', 'photo' => $folder.'/expenses/receipt.jpg'], $seller);
+        $continuous->count(site('M01'), 65000, null, $manager);
+        $continuous->adjust(site('M01'), (string) Str::uuid(), 'deposit', 10000, 'TEST cash contribution', null, $manager);
+        $config = config('backup_business_test');
+        $config['backup']['password'] = 'synthetic-archive-test-only';
+        $config['backup']['source']['files']['include'] = [$documents];
+        $config['backup']['source']['files']['relative_path'] = storage_path('app');
+        config(['backup_business_test' => $config, 'backup.backup.password' => 'synthetic-archive-test-only']);
+        $before = databaseFingerprint('business_source');
+        expect(Artisan::call('backup:run', ['--config' => 'backup_business_test', '--disable-notifications' => true]))->toBe(0);
+        $restore = app(RestoreDatabaseBackupAction::class);
+        $path = $restore->available('backups_local')[0];
+        $zip = new ZipArchive;
+        $zip->open(Storage::disk('backups_local')->path($path));
+        $encryptedEntries = collect(range(0, $zip->numFiles - 1))->map(fn ($i) => $zip->statIndex($i))->filter(fn ($entry) => ! str_ends_with($entry['name'], '/'));
+        expect($encryptedEntries->count())->toBeGreaterThanOrEqual(2)
+            ->and($encryptedEntries->every(fn ($entry) => $entry['encryption_method'] !== ZipArchive::EM_NONE))->toBeTrue();
+        $zip->close();
+        $restore->intoNewDatabase('backups_local', $path, 'mouhim_business_restored', 'business_source');
+        expect(databaseFingerprint('business_restored'))->toBe($before);
+        useConnection('business_restored');
+        expect($cash->summary(site('M01')))->toMatchArray(['opening_known' => true, 'float' => 20000, 'cash_in' => 50000, 'expenses' => 5000, 'adjustments' => 10000, 'expected' => 75000]);
+        $review = $continuous->review(site('M01'), $cash->today());
+        expect($review['cadence'])->toBe('monthly')->and((int) $review['last']->counted_cents)->toBe(65000);
+        $restoredFile = RestoreDatabaseBackupAction::restoredFilesRoot().'/mouhim_business_restored-documents/'.$expense->photo;
+        expect(file_get_contents($restoredFile))->toBe('SYNTHETIC RECEIPT')
+            ->and(fn () => DB::table('cash_continuity_counts')->delete())->toThrow(QueryException::class);
+        useConnection('business_source');
+        expect(databaseFingerprint('business_source'))->toBe($before);
+    } finally {
+        File::deleteDirectory($documents);
+        File::deleteDirectory(RestoreDatabaseBackupAction::restoredFilesRoot().'/mouhim_business_restored');
+        File::deleteDirectory(RestoreDatabaseBackupAction::restoredFilesRoot().'/mouhim_business_restored-documents');
+    }
 });

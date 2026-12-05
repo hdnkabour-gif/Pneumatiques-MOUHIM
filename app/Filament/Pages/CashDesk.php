@@ -16,6 +16,7 @@ use App\Support\Money;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -170,12 +171,12 @@ class CashDesk extends Page
             Action::make('cashAdjustment')->label(__('cash.continuity.adjustments'))->icon(Heroicon::OutlinedArrowsRightLeft)
                 ->visible(fn () => auth()->user()->can(Permission::CashClose->value) && $this->continuityEnabled() && $this->summary()['opening_known'])
                 ->schema([
-                    \Filament\Forms\Components\Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
+                    Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
                     Select::make('kind')->label(__('cash.category'))->options(['deposit' => __('cash.continuity.deposit'), 'withdrawal' => __('cash.continuity.withdrawal')])->required(),
                     Fields::money('amount', __('money.amount'))->required(),
                     Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500),
                 ])
-                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], $data['kind'], $data['kind'] === 'withdrawal' ? -(int) $data['amount'] : (int) $data['amount'], $data['reason'], null, auth()->user()), __('cash.saved'))),
+                ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], $data['kind'], $data['kind'] === 'withdrawal' ? - (int) $data['amount'] : (int) $data['amount'], $data['reason'], null, auth()->user()), __('cash.saved'))),
             Action::make('settleVariance')->label(__('cash.continuity.settle'))->icon(Heroicon::OutlinedCalculator)
                 ->visible(function () {
                     if (! auth()->user()->can(Permission::CashClose->value) || ! $this->continuityEnabled()) {
@@ -186,9 +187,9 @@ class CashDesk extends Page
                     return $r['last'] && $r['last']->difference_cents !== null && (int) $r['last']->difference_cents !== 0 && ! $r['adjusted'];
                 })
                 ->schema([
-                    \Filament\Forms\Components\Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
-                    \Filament\Forms\Components\Hidden::make('count_id')->default(fn () => $this->review()['last']?->id),
-                    \Filament\Forms\Components\Hidden::make('signed')->default(fn () => $this->review()['last']?->difference_cents),
+                    Hidden::make('request_id')->default(fn () => (string) Str::uuid()),
+                    Hidden::make('count_id')->default(fn () => $this->review()['last']?->id),
+                    Hidden::make('signed')->default(fn () => $this->review()['last']?->difference_cents),
                     Textarea::make('reason')->label(__('sales.fields.reason'))->required()->maxLength(500),
                 ])
                 ->action(fn (array $data) => $run(fn () => app(ContinuousCash::class)->adjust($this->site(), $data['request_id'], 'variance', (int) $data['signed'], $data['reason'], (int) $data['count_id'], auth()->user()), __('cash.saved'))),
