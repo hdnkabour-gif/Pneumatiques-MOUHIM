@@ -20,10 +20,18 @@ try{
   const response=await manager.goto(origin+users.cashPath);assert.equal(response.status(),200);
   await manager.getByText('Caisse continue',{exact:true}).waitFor();
   await manager.getByRole('button',{name:'Enregistrer le comptage physique',exact:true}).click();
-  const modal=manager.getByRole('dialog').filter({hasText:'Montant compté'});await modal.waitFor();
-  await modal.getByLabel('Montant compté').fill('200');
-  await modal.locator('button[type=submit]').click();
-  await modal.waitFor({state:'hidden'});
+  const modal=manager.locator('[data-fi-modal-id]').filter({hasText:'Montant compté'}).filter({has:manager.locator('input')});
+  const amount=modal.locator('input:not([type=hidden]):visible').first();
+  try {
+    await amount.waitFor({state:'visible',timeout:10000});
+  } catch(e) {
+    await manager.screenshot({path:dir+'/count-dialog-diagnostic.png',fullPage:true});
+    console.log('COUNT_DIALOG_DIAGNOSTIC', JSON.stringify(await manager.locator('[data-fi-modal-id]').evaluateAll(es=>es.map(e=>({open:e.className,display:getComputedStyle(e).display,visibility:getComputedStyle(e).visibility,text:e.innerText.slice(0,300),inputs:[...e.querySelectorAll('input')].map(x=>({type:x.type,visible:!!x.getClientRects().length}))})))));
+    throw e;
+  }
+  await amount.fill('200');
+  await modal.locator('button[type=submit]:visible').click();
+  await amount.waitFor({state:'hidden'});
   await manager.getByText(/Dernier comptage/).waitFor();
   let state=db();assert.equal(state.counted,20000);assert.equal(state.difference,0);assert.equal(state.closed,false);
   await manager.screenshot({path:dir+'/cash-count-fr.png',fullPage:true});
