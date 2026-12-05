@@ -6,7 +6,7 @@ Application base: 641dcf177b558b6af6417469a992cbb9daa64323. Only synthetic UAT h
 
 | ID | السيناريو | المتطلبات | الخطوات | المتوقع | الخطورة | الحالة | الدليل |
 |---|---|---|---|---|---|---|---|
-| PM-UAT-01 | الدخول والأدوار | حسابات TEST manager/vendeur/atelier | ادخل بكل دور؛ حاول رابط الإدارة مباشرة | الوظائف المصرح بها فقط؛ API ترفض غير المصرح | P0 | PARTIAL | PN01 صلاحيات Actions مثبتة؛ دخول البائع UI ومنع الإدارة403 مثبتان؛ دخول بقية الأدوار باقٍ |
+| PM-UAT-01 | الدخول والأدوار | حسابات TEST manager/vendeur/atelier | ادخل بكل دور؛ حاول رابط الإدارة مباشرة | الوظائف المصرح بها فقط؛ API ترفض غير المصرح | P0 | PASS | PN01 Actions and seller browser 403; exact-base CI all five roles login, direct management restrictions and role permissions; run 46764186046 |
 | PM-UAT-02 | مخزون البداية | منتج جديد 10 وحدات | سجل رصيداً ابتدائياً وتحقق من الفرع والكمية | 10 وحدات، أثر تدقيق، دون حركة بيع | P1 | PARTIAL | PN02 كمية 10 مثبتة؛ مراجعة أثر التدقيق باقية |
 | PM-UAT-03 | بيع نقدي | 10 وحدات بسعر 500، صندوق مفتوح | بع وحدتين، اقبض 1000، راجع الفاتورة | رصيد 8؛ قبض 1000 مرة واحدة؛ الفاتورة متسقة | P0 | PASS | PN03 بيع 2×500، قبض1000، مخزون8 |
 | PM-UAT-04 | بيع آجل | عميل وهمي بسقف ائتمان معتمد | بع 1000 دون قبض | دين 1000؛ لا زيادة نقدية؛ مخزون ينقص | P0 | PASS | PN04 دين1000 دون قبض |
@@ -17,10 +17,10 @@ Application base: 641dcf177b558b6af6417469a992cbb9daa64323. Only synthetic UAT h
 | PM-UAT-09 | إرجاع نقدي | بيع نقدي موثق 1000 | أرجع وحدة 500 عبر الدور المصرح | رد 500، تعديل مخزون وفق حالة السلعة، مرجع وأثر تدقيق | P0 | PARTIAL | PN09 رد500 ومخزون9؛ مراجعة التدقيق التفصيلية باقية |
 | PM-UAT-10 | إرجاع بيع آجل/جزئي | فاتورة 1000، قبض 300 | أرجع 500 ثم افحص الدين والنقد | الدين 200 إذا خُصم الرد من الدين وفق السياسة؛ لا رد نقدي غير مستحق؛ تحقق من السياسة | P0 | PARTIAL | PN10 الدين200 ولا قبض جديد؛ اعتماد السياسة باقٍ |
 | PM-UAT-11 | إرجاع مكرر/زائد | إرجاع سابق | كرر العملية أو تجاوز الكمية الأصلية | منع التكرار/الكمية الزائدة دون تغيير مالي | P0 | PASS | PN11 overreturn وduplicate-full-return مرفوضان دون أثر |
-| PM-UAT-12 | انتقال مخزون | فرع A=10، B=0 | انقل 3 واتبع الاستلام وفق سير العمل | A=7، B=3 بعد الاستلام؛ إجمالي 10؛ لا تكرار | P0 | PARTIAL | PN12 نقل3:7/3؛ تكرار الاستلام غير مختبر |
+| PM-UAT-12 | انتقال مخزون | فرع A=10، B=0 | انقل 3 واتبع الاستلام وفق سير العمل | A=7، B=3 بعد الاستلام؛ إجمالي 10؛ لا تكرار | P0 | PASS | PN12 7/3, conserved 10; exact-base CI duplicate reception refused; locked status check before stock mutation in ReceiveTransferAction; run 46764186046 |
 | PM-UAT-13 | pneu occasion / DOT | قطعة مستعملة ودفعة جديدة | بع قطعة محددة وراجع البيانات | هوية القطعة/الدفعة محفوظة؛ لا بيع مزدوج | P1 | PASS | PN13 DOT12/2025 وهوية القطعة محفوظة ومنع إعادة البيع |
 | PM-UAT-14 | زيت باللتر/خدمة | برميل 20L؛ خدمة تركيب | استهلك 4L و/أو خدمة من السلة | 16L؛ احتساب التكلفة والحركات وفق الإعداد؛ VERIFY واجهة | P1 | PARTIAL | PN14 زيت20→16L؛ واجهة الخدمة والتكلفة باقية |
-| PM-UAT-15 | إغلاق الصندوق | افتتاح 200، قبض 1000، رد 500 | أغلق مع عد نقدي 700 في سيناريو مستقل | متوقع 700؛ فرق موثق عند عدم التطابق؛ لا تعديل خفي | P0 | PARTIAL | PN15 مطابق700؛ سيناريو فرق العد غير مختبر |
+| PM-UAT-15 | إغلاق الصندوق | افتتاح 200، قبض 1000، رد 500 | أغلق مع عد نقدي 700 في سيناريو مستقل | متوقع 700؛ فرق موثق عند عدم التطابق؛ لا تعديل خفي | P0 | PASS | PN15 200+1000−500=700; exact-base CI count490 vs expected500 difference−10, reason required and owner-only reopen; run 46764186046 |
 | PM-UAT-16 | صندوق مغلق | صندوق مغلق | حاول قبضاً أو تعديلاً من vendeur | منع أو فتح مصرح حسب السياسة؛ أثر تدقيق | P0 | PARTIAL | PN16 قبض البائع مرفوض في يوم مغلق؛ تدقيق الرفض باقٍ |
 | PM-UAT-17 | أول ترقيم فاتورة | شركة TEST جديدة، رقم متفق عليه | حاول إصدار قبل الموافقة ثم بعد موافقة تجريبية؛ جلستان | منع قبل الاعتماد؛ أرقام فريدة دون تصادم؛ لا ترقيم CLIENT | P0 | PASS | PN17 منع قبل الموافقة، إصدار بعدها، رقمان متزامنان فريدان |
 | PM-UAT-18 | الفاتورة والطباعة | فاتورة وهمية مختلطة سلع/خدمة | راجع الاسم، الكمية، HT/TVA/TTC، PDF/طباعة | مطابقة الحسابات والتقريب والترقيم؛ متطلبات محاسب معلقة | P1 | PARTIAL | PN18 PDF صالح؛ مراجعة الطباعة والضرائب والتقريب باقية |
@@ -43,3 +43,6 @@ Complete pending browser runs, record new evidence only, resolve secure key acce
 
 ## Checkpoint 35 — new targeted UI evidence
 Run 47531858948 job 145710605670 at e7ce98e1205de973aa348e10e3e3cb0f07de3b0a: SUCCESS. 4 additional technical PASS record(s), not completed UAT scenarios. Source evidence: commercial-uat/evidence/ui-run-47531858948.jsonl. No production or release changes. Real restore still blocked. Verdict remains NO-GO.
+
+## Reconciled existing evidence — checkpoint 40
+Exact original CI run [46764186046](https://github.com/hdnkabour-gif/Pneumatiques-MOUHIM/actions/runs/46764186046) at 641dcf177b558b6af6417469a992cbb9daa64323, job 143060362862, SUCCESS, inspected test source and named passing log records; no tests repeated. Promoted PM-UAT-01, PM-UAT-12, PM-UAT-15 based on combined already-executed UAT and exact-base CI. This is evidence reconciliation, not new execution. Remaining items not promoted. Commercial verdict remains NO-GO.
