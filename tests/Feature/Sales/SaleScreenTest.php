@@ -262,3 +262,36 @@ it('prints the company letterhead (name, legal details, brands) on documents', f
 
     expect($text)->toContain('PNEUMATIQUE MOUHIM')->toContain('000167198000034')->toContain('MICHELIN');
 })->skip(! class_exists(Parser::class), 'PDF parser not installed');
+
+it('FINAL PM18 generates actual mixed A4 invoice with exact VAT rounding and immutable archive', function () {
+    $target = getenv('UAT_ARTIFACT_DIR');
+    expect($target)->not->toBeFalse();
+    $this->actingAs($this->seller);
+    $service = Product::factory()->service()->create(['name' => 'TEST Montage', 'price_retail_cents' => 6000]);
+    $customer = Customer::factory()->create(['name' => 'TEST Client Facture', 'address' => 'TEST adresse']);
+    $draft = app(\App\Actions\Sales\SaveSaleDraftAction::class)->execute([
+        'site_id' => site('M01')->id,
+        'customer_id' => $customer->id,
+        'lines' => [
+            ['product_id' => $this->tyre->id, 'quantity' => 1],
+            ['product_id' => $service->id, 'quantity' => 1],
+        ],
+    ], $this->seller);
+    $sale = app(\App\Actions\Sales\ConfirmSaleAction::class)->execute($draft, [['method' => 'cash', 'amount_cents' => 86000]], $this->seller)->fresh('lines');
+    expect($sale->total_ht_cents)->toBe(71667)
+        ->and($sale->total_vat_cents)->toBe(14333)
+        ->and($sale->total_ttc_cents)->toBe(86000)
+        ->and($sale->paid_cents)->toBe(86000)
+        ->and($sale->lines)->toHaveCount(2)
+        ->and($sale->lines->sum('total_ht_cents'))->toBe(71667)
+        ->and($sale->lines->sum('total_vat_cents'))->toBe(14333)
+        ->and($sale->lines->sum('total_ttc_cents'))->toBe(86000);
+    $pdf = app(SaleDocuments::class)->pdf($sale);
+    expect(str_starts_with($pdf, '%PDF'))->toBeTrue();
+    $archived = \Illuminate\Support\Facades\DB::table('issued_invoice_documents')->where('sale_id', $sale->id)->value('pdf_base64');
+    expect(base64_decode($archived, true))->toBe($pdf);
+    $customer->update(['name' => 'TEST Renamed After Issue']);
+    expect(app(SaleDocuments::class)->pdf($sale->fresh()))->toBe($pdf);
+    file_put_contents($target.'/invoice-synthetic.pdf', $pdf);
+    file_put_contents($target.'/expected.json', json_encode(['htCents' => 71667, 'vatCents' => 14333, 'ttcCents' => 86000, 'paidCents' => 86000, 'number' => $sale->number]));
+});
